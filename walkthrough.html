@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decoding Drifting Noise · Interactive walkthrough by Damanpreet Singh</title>
+<meta name="description" content="Interactive walkthrough of how phase noise on a transmon qubit becomes stabilizer detection events and how a decoder corrects it.">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .start { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0 10px; }
+  .start a { display: block; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; text-decoration: none; color: var(--text2); font-size: 14px; }
+  .start a:hover { border-color: var(--accent); }
+  .start b { display: block; color: var(--accent); font-size: 15px; margin-bottom: 2px; }
+  @media (max-width: 680px) { .start { grid-template-columns: 1fr; } }
+  .err { font-size: 13px; color: var(--coral-dark); }
+  input[type=number] { font: inherit; font-size: 14px; width: 110px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="kicker">Interactive research companion · Damanpreet Singh · San José State University</div>
+  <h1>Decoding Drifting Noise</h1>
+  <p>Hi, I'm Daman, an M.S. student in Quantum Technology at San José State University. Real qubits drift: their noise lingers for microseconds instead of resetting every instant. My thesis asks how that memory shows up in surface-code error correction, and whether a decoder can use it.</p>
+  <p>The seven short steps below build the idea one piece at a time, from a single qubit's phase to a working decoder, each with a live simulation you can play with.</p>
+  <p class="note">All values are illustrative, not device measurements.</p>
+</header>
+
+<nav class="toc"><div class="inner">
+  <a href="#ch1">Step 1 · Phase</a>
+  <a href="#ch2">Step 2 · Fine or flipped</a>
+  <a href="#ch3">Step 3 · Stabilizer check</a>
+  <a href="#ch4">Step 4 · Check frequency</a>
+  <a href="#ch5">Step 5 · Gate timing</a>
+  <a href="#ch6">Step 6 · Decoder</a>
+  <a href="#ch7">Step 7 · Summary</a>
+</div></nav>
+
+<main>
+
+<!-- ===================== STEP 1 ===================== -->
+<section class="chapter" id="ch1">
+  <div class="kicker">Step 1</div>
+  <h2>Qubit phase and phase error</h2>
+  <p>A qubit state is drawn as an arrow on the <b>Bloch sphere</b>. |0⟩ and |1⟩ are the poles. |+⟩ and |−⟩ lie on the equator. We prepare the qubit in |+⟩ and call it <b>fine</b>; |−⟩ is <b>flipped</b>.</p>
+  <p>A transmon has a known frequency, so its arrow rotates steadily around the equator. This rotation is expected and is not an error. Environmental noise shifts the frequency by a small amount δω, so the qubit rotates slightly too fast or too slow. The resulting angle between where the qubit should be and where it is, is the <b>phase error θ</b>:</p>
+  <div class="math">θ = ∫ δω(t) dt</div>
+  <p>We describe the qubit in the <b>rotating frame</b>, which follows the expected rotation. In this frame the correct arrow is fixed and only the error moves.</p>
+  <p class="note">Model scope: the noise enters only through the frequency shift δω, giving the two-level Hamiltonian H(t) = ħδω(t)Z/2, whose evolution is exactly U = e<sup>−iθZ/2</sup>. The full multilevel transmon Hamiltonian is not simulated on this site (see Step 7).</p>
+
+  <div class="demo">
+    <div class="two">
+      <div><p class="note" style="text-align:center;margin:0">Lab frame</p><canvas id="ch1-lab" style="width:100%"></canvas></div>
+      <div><p class="note" style="text-align:center;margin:0">Rotating frame</p><canvas id="ch1-rot" style="width:100%"></canvas></div>
+    </div>
+    <div class="key"><span><i class="sw" style="background:var(--gray)"></i>Expected state</span><span><i class="sw" style="background:var(--coral)"></i>Actual state</span><span class="note">Drag a sphere to rotate the view.</span></div>
+    <div class="stats">
+      <div class="stat"><span>Phase error θ</span><b id="ch1-theta">0°</b></div>
+      <div class="stat"><span>P(check reads "flipped")</span><b id="ch1-p">0%</b></div>
+      <div class="stat"><span>Last check</span><b id="ch1-res">—</b></div>
+    </div>
+    <div class="row"><label for="ch1-err">Frequency error</label><input type="range" id="ch1-err" min="-40" max="40" step="1" value="12" style="flex:1"><span class="val" id="ch1-errv">12°/s</span></div>
+    <div class="row"><label><input type="checkbox" id="ch1-wob"> Fluctuating noise</label></div>
+    <div class="row"><button id="ch1-play">Pause</button><button id="ch1-check" class="primary">Run a check</button><button id="ch1-reset">Reset</button></div>
+    <p class="note">Slowed down for visibility.</p>
+  </div>
+  <h3>Noise model</h3>
+  <p>We model δω as an <b>Ornstein–Uhlenbeck (OU) process</b>, random noise with a finite memory. It has two parameters: the <b>correlation time τc</b> (how long the noise stays correlated with itself) and the <b>variance V</b> (its strength). We hold V fixed and vary τc (σ = √(2V/τc)), so that changes in the results come from the noise memory alone.</p>
+  <div class="takeaway"><b>Key point:</b> a frequency error, accumulated over time, rotates the qubit away from its expected state by a phase error θ.</div>
+</section>
+
+<!-- ===================== STEP 2 ===================== -->
+<section class="chapter" id="ch2">
+  <div class="kicker">Step 2</div>
+  <h2>A phase error is a superposition of "fine" and "flipped"</h2>
+  <p>A qubit rotated by θ can be written exactly as a combination of |+⟩ and |−⟩:</p>
+  <div class="math">|ψ⟩ = cos(θ/2) |+⟩ − i sin(θ/2) |−⟩</div>
+  <p>A measurement in this basis returns "fine" with probability cos²(θ/2) and "flipped" with probability sin²(θ/2). A 180° phase rotation, or π-rotation about the Z axis, produces a certain <b>Z error</b> (phase flip).</p>
+  <div class="demo">
+    <div class="two">
+      <canvas id="ch2-globe" style="width:100%"></canvas>
+      <div>
+        <div class="row"><label for="ch2-theta">Rotation θ</label><input type="range" id="ch2-theta" min="0" max="180" step="1" value="10" style="flex:1"><span class="val" id="ch2-thetav">10°</span></div>
+        <p id="ch2-eq" style="font-size:15px"></p>
+        <p class="note" style="margin:8px 0 2px">Fine |+⟩ · <span id="ch2-fine"></span></p>
+        <div style="background:var(--neutral);border-radius:6px;height:22px"><div id="ch2-bar-fine" style="background:var(--teal);height:22px;border-radius:6px"></div></div>
+        <p class="note" style="margin:10px 0 2px">Flipped |−⟩ · <span id="ch2-flip"></span></p>
+        <div style="background:var(--neutral);border-radius:6px;height:22px"><div id="ch2-bar-flip" style="background:var(--coral);height:22px;border-radius:6px"></div></div>
+        <div class="row" style="margin-top:14px"><button id="ch2-run" class="primary">Measure 1,000 copies</button></div>
+        <p id="ch2-counts" class="note"></p>
+      </div>
+    </div>
+  </div>
+  <table class="simple">
+    <tr><th>θ</th><th>P(flipped)</th></tr>
+    <tr><td>10°</td><td>0.76%</td></tr><tr><td>30°</td><td>6.7%</td></tr><tr><td>90°</td><td>50%</td></tr><tr><td>180°</td><td>100%</td></tr>
+  </table>
+  <div class="takeaway"><b>Key point:</b> small phase errors rarely cause a flip; the flip probability grows approximately as θ².</div>
+</section>
+
+<!-- ===================== STEP 3 ===================== -->
+<section class="chapter" id="ch3">
+  <div class="kicker">Step 3</div>
+  <h2>One stabilizer round</h2>
+  <p>The data qubit is not measured directly. An <b>ancilla</b> qubit performs the check. One check is a <b>round</b>:</p>
+  <ol>
+    <li>Reset the ancilla to |0⟩ and apply a Hadamard, giving |+⟩.</li>
+    <li>Apply a CNOT between ancilla and data qubit. Through phase kickback, the "fine" component of the data leaves the ancilla in |+⟩ and the "flipped" component leaves it in |−⟩.</li>
+    <li>Apply a Hadamard and measure the ancilla, giving 0 or 1.</li>
+    <li>The measurement projects the qubit onto |+⟩ or |−⟩, so the accumulated phase is converted into a discrete stabilizer outcome.</li>
+  </ol>
+  <p>The measured value is the <b>syndrome</b> s. A <b>detection event</b> is a change in the syndrome between consecutive rounds, d<sub>r</sub> = s<sub>r</sub> ⊕ s<sub>r−1</sub>. Detection events are the only information the decoder receives.</p>
+  <div class="demo">
+    <div class="caption" id="ch3-cap"></div>
+    <svg id="ch3-sv" viewBox="0 0 680 410"></svg>
+    <div class="row"><button id="ch3-next" class="primary">Next</button><button id="ch3-auto">Auto-play</button><button id="ch3-reset">Reset</button></div>
+    <div class="row"><label for="ch3-scale">Noise strength</label><input type="range" id="ch3-scale" min="0.5" max="2" step="0.1" value="1" style="flex:1"><span class="val" id="ch3-scalev">1.0×</span></div>
+    <div class="row"><label for="ch3-n">Number of shots</label><input type="number" id="ch3-n" min="10" max="100000" step="1" value="2000"><button id="ch3-shots">Run shots</button><span class="err" id="ch3-err"></span></div>
+  </div>
+  <h3>Recovering the phase from many shots</h3>
+  <p>A <b>shot</b> is one full run of the experiment (8 rounds here). A single shot gives only one bit per round. Over many shots, the fraction f of shots that fire in round r estimates sin²(θ/2), so the phase accumulated in that round is θ = 2·arcsin√f. The sign of θ cannot be recovered, and the estimate becomes unreliable as f approaches 0.5.</p>
+  <div class="takeaway"><b>Key point:</b> the stabilizer measurement converts a continuous phase error into a discrete outcome. Statistics over many shots recover the phase per round.</div>
+</section>
+
+<!-- ===================== STEP 4 ===================== -->
+<section class="chapter" id="ch4">
+  <div class="kicker">Step 4</div>
+  <h2>Measurement frequency and detection latency</h2>
+  <p>Each measurement resets the phase error to zero, so the qubit only carries the phase accumulated since its last check. Since the flip probability scales as θ², dividing the same total phase over more checks reduces the overall flip probability. This is the <b>quantum Zeno effect</b>.</p>
+  <div class="demo">
+    <div class="row"><label for="ch4-total">Total phase</label><input type="range" id="ch4-total" min="0.2" max="3" step="0.1" value="1.2" style="flex:1"><span class="val" id="ch4-totalv"></span></div>
+    <div class="row"><label for="ch4-n">Number of checks</label><input type="range" id="ch4-n" min="1" max="20" step="1" value="1" style="flex:1"><span class="val" id="ch4-nv"></span></div>
+    <div class="stats">
+      <div class="stat"><span>Phase per check</span><b id="ch4-per"></b></div>
+      <div class="stat"><span>P(flip) per check</span><b id="ch4-pper"></b></div>
+      <div class="stat"><span>P(flipped at the end)</span><b id="ch4-end"></b></div>
+    </div>
+    <canvas id="ch4-zeno" style="width:100%"></canvas>
+  </div>
+  <h3>Detection latency</h3>
+  <p>The <b>detection latency</b> is the time from noise onset (0.3 µs here) to the first detection event. The chart gives the mean latency versus cycle time T for OU noise, using P(first detection in round k) = p<sub>k</sub> ∏<sub>j&lt;k</sub>(1 − p<sub>j</sub>). The dashed line is a sudden flip, detected after T/2 on average.</p>
+  <div class="demo">
+    <div class="row"><label for="ch4-tc">Correlation time τc</label><input type="range" id="ch4-tc" min="0.05" max="5" step="0.05" value="1" style="flex:1"><span class="val" id="ch4-tcv"></span></div>
+    <div class="row"><label for="ch4-sig">Noise strength √V</label><input type="range" id="ch4-sig" min="0.3" max="3" step="0.1" value="1" style="flex:1"><span class="val" id="ch4-sigv"></span></div>
+    <canvas id="ch4-lat" style="width:100%"></canvas>
+    <div class="key"><span><i class="sw" style="background:var(--coral)"></i>OU noise, mean latency</span><span><i class="sw" style="background:var(--gray)"></i>Sudden flip</span></div>
+    <div class="stats">
+      <div class="stat"><span>Fastest detection at T =</span><b id="ch4-best"></b></div>
+      <div class="stat" style="grid-column:span 2"><span>Regime</span><b id="ch4-regime" style="font-size:15px"></b></div>
+    </div>
+  </div>
+  <p>For slow noise (τc ≫ T), more frequent checks delay detection. For fast noise (τc ≪ T), latency depends only weakly on T. The transition between these regimes shows where the noise memory becomes visible in the syndrome data.</p>
+  <div class="takeaway"><b>Key point:</b> detection latency depends on both the noise and the cycle time; the relevant comparison is T versus τc.</div>
+</section>
+
+<!-- ===================== STEP 5 ===================== -->
+<section class="chapter" id="ch5">
+  <div class="kicker">Step 5</div>
+  <h2>Weight-4 stabilizer and gate timing</h2>
+  <p>In the surface code, each stabilizer measures the joint parity of four data qubits. The ancilla performs four CNOTs in a fixed order every round. Illustrative timing:</p>
+  <table class="simple">
+    <tr><th>Time in each 1,000 ns round</th><th>Operation</th></tr>
+    <tr><td>0–100 ns</td><td>Ancilla reset</td></tr><tr><td>100–120 ns</td><td>Hadamard</td></tr>
+    <tr><td>120–360 ns</td><td>CNOT with Q1, Q2, Q3, Q4 (60 ns each)</td></tr><tr><td>360–380 ns</td><td>Hadamard</td></tr>
+    <tr><td>380–680 ns</td><td>Readout</td></tr><tr><td>780 ns</td><td>Result available</td></tr>
+  </table>
+  <p>The stabilizer samples each data qubit at the end of that qubit's CNOT. An error arriving after this point is detected in the next round.</p>
+  <div class="demo">
+    <svg id="ch5-sv" viewBox="0 0 680 540"></svg>
+    <div class="caption" id="ch5-ans" style="margin-top:8px"></div>
+    <p class="note" style="margin:6px 0">First detection round for a sudden flip at this time, by qubit:</p>
+    <div class="cards4" id="ch5-pred"></div>
+    <div class="row"><button id="ch5-play" class="primary">Play</button><button id="ch5-reset">Reset</button><label for="ch5-speed">Speed</label><input type="range" id="ch5-speed" min="50" max="1000" step="50" value="200" style="width:130px"><span class="val" id="ch5-speedv">200 ns/s</span></div>
+    <div class="row"><label for="ch5-q">Noise on</label><select id="ch5-q"><option value="0">Q1</option><option value="1">Q2</option><option value="2">Q3</option><option value="3">Q4</option></select>
+      <label for="ch5-t">at</label><input type="range" id="ch5-t" min="0" max="3000" step="10" value="200" style="flex:1"><span class="val" id="ch5-tv">200 ns</span></div>
+    <div class="row"><label for="ch5-mode">Noise type</label><select id="ch5-mode"><option value="clean">Sudden flip</option><option value="grad">Gradual phase error</option></select>
+      <label for="ch5-rate">Rate</label><input type="range" id="ch5-rate" min="10" max="180" step="5" value="60" style="width:130px"><span class="val" id="ch5-ratev">60°/µs</span></div>
+    <p class="note">The four data qubits are treated independently. This gives the correct detection timing; in a real surface code they share an entangled state.</p>
+  </div>
+  <p>With the default settings, Q1 is hit at 200 ns, after its CNOT ends at 180 ns, and is detected in round 2. The same error on Q2–Q4 is detected in round 1. This <b>gate-scheduling effect</b> can make simultaneous errors appear in different rounds, which a decoder may misread as noise propagating between qubits.</p>
+  <div class="takeaway"><b>Key point:</b> latency = wait until the qubit's next CNOT + readout time. The detection round depends on the error time, the qubit's position in the CNOT order, and the noise strength.</div>
+</section>
+
+<!-- ===================== STEP 6 ===================== -->
+<section class="chapter" id="ch6">
+  <div class="kicker">Step 6</div>
+  <h2>Decoding with minimum-weight perfect matching</h2>
+  <p>The distance-3 surface code encodes one logical qubit in nine data qubits (Q1–Q9). The purple X-type stabilizers detect Z errors. The decoder sees only which stabilizers fired and must infer which qubits flipped.</p>
+  <p>In <b>minimum-weight perfect matching (MWPM)</b>, each data qubit is an edge between the stabilizers it belongs to (or between a stabilizer and the code boundary). Fired stabilizers are paired with each other or with a boundary so that the total number of edges is minimal, which is the most likely explanation when errors are rare. The correction is tracked in software (the <b>Pauli frame</b>).</p>
+  <div class="demo">
+    <div class="row" style="margin-top:0"><button id="ch6-m-explore">Explore</button><button id="ch6-m-game">Decode manually</button><button id="ch6-m-stats">Statistics</button></div>
+    <div id="ch6-board">
+      <div class="caption" id="ch6-cap"></div>
+      <div class="two"><svg id="ch6-sv" viewBox="0 0 400 370"></svg><div id="ch6-pan" style="font-size:14px"></div></div>
+      <div class="key"><span><i class="sw" style="background:var(--purple-bg);border:1px solid var(--purple)"></i>X stabilizer</span><span><i class="sw" style="background:var(--coral)"></i>Z error / fired stabilizer</span><span><i class="sw" style="background:var(--accent)"></i>Correction</span><span><i class="sw" style="background:var(--teal-bg);border:1px solid var(--teal)"></i>Resolved stabilizer</span></div>
+    </div>
+    <div class="row" id="ch6-c-explore"><button id="ch6-ex1">1 error</button><button id="ch6-ex2">2 errors</button><button id="ch6-rand">Random</button><button id="ch6-clear">Clear</button></div>
+    <div class="row" id="ch6-c-game"><button id="ch6-new">New puzzle</button><button id="ch6-submit" class="primary">Submit</button><button id="ch6-showdec">Show MWPM</button></div>
+    <div class="row" id="ch6-c-stats"><label for="ch6-p">Physical error rate p</label><input type="range" id="ch6-p" min="0.01" max="0.3" step="0.01" value="0.02" style="flex:1"><span class="val" id="ch6-pv">2%</span>
+      <label for="ch6-n">Trials</label><input type="number" id="ch6-n" min="100" max="200000" step="1" value="20000"><button id="ch6-run" class="primary">Run</button><span class="err" id="ch6-err"></span></div>
+    <div id="ch6-stat"><p class="note">Set the number of trials and press Run.</p></div>
+  </div>
+  <p>Explore: click qubits to place errors and select a pairing to see its result. With two errors, MWPM chooses the lower-weight explanation, and the combined error and correction form a chain across the code: a <b>logical error</b>. Distance 3 guarantees correction of one error only. Statistics: compares the logical error rate with the physical error rate p.</p>
+  <p>This demo uses a single, perfect measurement round. In practice, decoding is done over space and time: detection events from all rounds are matched, with additional edges for measurement errors and scheduling delays. Standard MWPM assumes independent errors; incorporating noise correlations into the edge weights is the goal of this research.</p>
+  <div class="takeaway"><b>Key point:</b> MWPM selects the minimum-weight explanation of the detection events. It fails when the actual error is less likely than another explanation.</div>
+</section>
+
+<!-- ===================== STEP 7 ===================== -->
+<section class="chapter" id="ch7">
+  <div class="kicker">Step 7</div>
+  <h2>Summary and research question</h2>
+  <p>The steps above form one chain. The research question is how much of the noise memory survives each link, and whether a decoder can use it.</p>
+  <div class="demo">
+    <svg viewBox="0 0 760 150" role="img" aria-label="Chain from noise to decoder">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--border-strong)"/></marker></defs>
+      <g font-size="13" text-anchor="middle">
+        <rect x="10" y="40" width="110" height="70" rx="8" fill="none" stroke="var(--border-strong)"/><text x="65" y="68" fill="var(--text)" font-weight="600">OU noise</text><text x="65" y="88" fill="var(--text2)" font-size="11.5">δω(t), τc, V</text>
+        <rect x="135" y="40" width="110" height="70" rx="8" fill="none" stroke="var(--border-strong)"/><text x="190" y="68" fill="var(--text)" font-weight="600">Hamiltonian</text><text x="190" y="88" fill="var(--text2)" font-size="11.5">ħδω Z / 2</text>
+        <rect x="260" y="40" width="110" height="70" rx="8" fill="none" stroke="var(--border-strong)"/><text x="315" y="68" fill="var(--text)" font-weight="600">Phase error</text><text x="315" y="88" fill="var(--text2)" font-size="11.5">θ = ∫δω dt</text>
+        <rect x="385" y="40" width="110" height="70" rx="8" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="2"/><text x="440" y="68" fill="var(--text)" font-weight="600">Z errors</text><text x="440" y="88" fill="var(--text2)" font-size="11.5">P = sin²(θ/2)</text>
+        <rect x="510" y="40" width="110" height="70" rx="8" fill="none" stroke="var(--border-strong)"/><text x="565" y="68" fill="var(--text)" font-weight="600">Syndromes</text><text x="565" y="88" fill="var(--text2)" font-size="11.5">detection events</text>
+        <rect x="635" y="40" width="115" height="70" rx="8" fill="none" stroke="var(--border-strong)"/><text x="692" y="68" fill="var(--text)" font-weight="600">Decoder</text><text x="692" y="88" fill="var(--text2)" font-size="11.5">logical error rate</text>
+      </g>
+      <g stroke="var(--border-strong)" stroke-width="1.25" marker-end="url(#ar)"><line x1="120" y1="75" x2="133" y2="75"/><line x1="245" y1="75" x2="258" y2="75"/><line x1="370" y1="75" x2="383" y2="75"/><line x1="495" y1="75" x2="508" y2="75"/><line x1="620" y1="75" x2="633" y2="75"/></g>
+      <text x="380" y="135" text-anchor="middle" font-size="12" fill="var(--text2)">τ_environment → τ_qubit → τ_syndrome</text>
+    </svg>
+  </div>
+  <h3>Three memory time scales</h3>
+  <table class="simple">
+    <tr><th>Time scale</th><th>Meaning</th></tr>
+    <tr><td>τ_environment (τc)</td><td>Correlation time of the noise</td></tr>
+    <tr><td>τ_qubit</td><td>How long the noise history remains in the qubit phase</td></tr>
+    <tr><td>τ_syndrome</td><td>Correlation time remaining in the detection events after repeated measurement</td></tr>
+  </table>
+  <p>The decoder only has access to τ_syndrome, so the first task is to measure how τc maps to τ_syndrome.</p>
+  <h3>Experiment plan</h3>
+  <table class="simple">
+    <tr><th>Stage</th><th>Setup</th><th>Purpose</th></tr>
+    <tr><td>P0</td><td>No noise</td><td>Control: no detection events</td></tr>
+    <tr><td>P1</td><td>Single Z error at a set time</td><td>Latency from the gate schedule only</td></tr>
+    <tr><td>P2</td><td>Constant frequency offset</td><td>Adds phase build-up time</td></tr>
+    <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on latency</td></tr>
+    <tr><td>P4</td><td>Sweep T and τc</td><td>Identify the regime change</td></tr>
+    <tr><td>P5</td><td>Inference from many shots</td><td>Recover phase per round</td></tr>
+    <tr><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τc</td></tr>
+    <tr><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights reduce the logical error rate</td></tr>
+  </table>
+  <h3>Scope of this simulation</h3>
+  <table class="simple">
+    <tr><th>Link in the chain</th><th>Implemented here</th><th>Not yet implemented</th></tr>
+    <tr><td>Physical fluctuation</td><td>Frequency shift δω(t): steady or OU (variance-normalized)</td><td>Flux, charge and TLS sources with device susceptibilities; 1/f and telegraph spectra</td></tr>
+    <tr><td>H(t)</td><td>Two-level H = ħδω(t)Z/2 in the rotating frame</td><td>Multilevel transmon Hamiltonian, gate pulses, couplers, crosstalk</td></tr>
+    <tr><td>Qubit evolution</td><td>Exact phase evolution U = e<sup>−iθZ/2</sup>, single qubits</td><td>Numerical evolution with T₁/T₂ (Lindblad), leakage, entangled multi-qubit state</td></tr>
+    <tr><td>Circuit fault</td><td>Projection to a Z error with P = sin²(θ/2) at the CNOT sample time</td><td>Gate and measurement errors, hook errors from the CNOT order</td></tr>
+    <tr><td>Syndrome</td><td>Weight-4 parity, repeated rounds, detection events, timing</td><td>Full distance-3 circuit with all stabilizers and noisy measurement</td></tr>
+    <tr><td>Decoder</td><td>MWPM on one perfect round (teaching example)</td><td>Space-time MWPM over repeated noisy rounds with correlation-aware weights</td></tr>
+  </table>
+  <h3>Confounding effects</h3>
+  <p>Gate scheduling, measurement errors, gradual phase build-up, one error triggering two stabilizers, and error cancellation can all produce apparent correlations in the detection record. The simulation therefore stores the true noise history separately from the decoder-visible data, so every inference can be checked against ground truth.</p>
+  <div class="takeaway"><b>Research question:</b> how much of the noise memory survives through the qubit and the stabilizer circuit into the syndrome record, and can a decoder use it to reduce logical errors?</div>
+</section>
+
+</main>
+
+<footer>
+  Decoding Drifting Noise · Damanpreet Singh, M.S. thesis research at San José State University (advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza). <a href="report.html" style="color:var(--accent)">Research summary</a> · Parameter values are illustrative. <a href="lab.html" style="color:var(--accent)">Simulation Lab</a>
+</footer>
+
+<script src="js/common.js"></script>
+<script src="js/ch1-phase.js"></script>
+<script src="js/ch2-tilt.js"></script>
+<script src="js/ch3-check.js"></script>
+<script src="js/ch4-zeno.js"></script>
+<script src="js/ch5-schedule.js"></script>
+<script src="js/ch6-mwpm.js"></script>
+</body>
+</html>

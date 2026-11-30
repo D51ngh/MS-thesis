@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation Lab · Noise, gate timing and stabilizer detection</title>
+<meta name="description" content="Control the noise and the stabilizer circuit timing, and see when a weight-4 stabilizer first detects the noise.">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .err { font-size: 13px; color: var(--coral-dark); }
+  input[type=number] { font: inherit; font-size: 14px; width: 110px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+  .lab { max-width: 1180px; margin: 0 auto; padding: 0 24px 60px; }
+  .labhero { max-width: 1180px; margin: 0 auto; padding: 40px 24px 8px; }
+  .labhero h1 { font-size: 30px; font-weight: 600; margin: 0 0 6px; }
+  .labhero p { color: var(--text2); margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 6px; margin: 0 0 12px; background: var(--surface); }
+  legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+  .f { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 6px 0 10px; }
+  .f label { font-size: 13px; color: var(--text2); }
+  .f .val { font-size: 13px; min-width: 0; text-align: right; }
+  .f input[type=range], .f select { grid-column: 1 / span 2; width: 100%; }
+  .f .hint { grid-column: 1 / span 2; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .chk { font-size: 13px; color: var(--text2); display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+  .panel svg { width: 100%; height: auto; display: block; }
+  .panel svg text { font-family: var(--font); }
+  .live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; align-items: center; }
+  @media (max-width: 700px) { .live { grid-template-columns: 1fr; } }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+  .presets button { font-size: 12.5px; padding: 4px 10px; }
+</style>
+</head>
+<body>
+
+<header class="labhero">
+  <div class="kicker">Decoding Drifting Noise · Lab · Damanpreet Singh</div>
+  <h1>Simulation Lab</h1>
+  <p>One X stabilizer measures four data qubits (Q1 top, Q2 right, Q3 bottom, Q4 left). Set the noise and circuit timing, then run a single shot or collect statistics over many shots.</p>
+  <p class="note">Background: <a href="walkthrough.html" style="color:var(--accent)">step-by-step walkthrough</a> · <a href="qutip.html" style="color:var(--accent)">QuTiP simulation</a>. Parameter values are illustrative, not device measurements.</p>
+</header>
+
+<div class="lab">
+  <div class="presets">
+    <span class="note" style="align-self:center">Presets:</span>
+    <button data-preset="typical">Typical drift (15 kHz, OU)</button>
+    <button data-preset="burst">TLS burst (140 kHz)</button>
+    <button data-preset="spread">Propagating burst (250 kHz, exaggerated)</button>
+    <button data-preset="fast">Fast cycle (300 ns)</button>
+  </div>
+
+  <div class="grid">
+    <!-- ============ CONTROLS ============ -->
+    <div>
+      <fieldset>
+        <legend>Noise</legend>
+        <div class="f"><label for="lab-nq">Initial qubit</label><span></span>
+          <select id="lab-nq"><option value="0">Q1 (top)</option><option value="1">Q2 (right)</option><option value="2">Q3 (bottom)</option><option value="3">Q4 (left)</option></select></div>
+        <div class="f"><label for="lab-tn">Onset time t<sub>n</sub></label><span class="val" id="lab-tnv"></span>
+          <input type="range" id="lab-tn" min="0" max="6000" step="10" value="300"></div>
+        <div class="f"><label for="lab-dur">Duration</label><span class="val" id="lab-durv"></span>
+          <input type="range" id="lab-dur" min="20" max="8000" step="10" value="2000"></div>
+        <div class="f"><label for="lab-td">Decay time t<sub>d</sub></label><span class="val" id="lab-tdv"></span>
+          <input type="range" id="lab-td" min="50" max="20000" step="50" value="1500"><span class="hint">Amplitude ∝ e<sup>−t/t<sub>d</sub></sup>. Maximum = no decay.</span></div>
+        <div class="f"><label for="lab-f">Peak frequency shift</label><span class="val" id="lab-fv"></span>
+          <input type="range" id="lab-f" min="0.005" max="1" step="0.005" value="0.1"><span class="hint" id="lab-fhint">Typical transmon range: 5–140 kHz.</span></div>
+        <div class="f"><label for="lab-type">Type</label><span></span>
+          <select id="lab-type"><option value="steady">Steady</option><option value="ou">OU (fluctuating)</option></select></div>
+        <div class="f"><label for="lab-tc">Correlation time τc</label><span class="val" id="lab-tcv"></span>
+          <input type="range" id="lab-tc" min="10" max="5000" step="10" value="500"><span class="hint">OU only. Variance-normalized: the noise strength does not change with τc (σ = √(2V/τc)).</span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Propagation</legend>
+        <label class="chk"><input type="checkbox" id="lab-prop"> Propagate to neighbouring qubits (clockwise)</label>
+        <div class="f"><label for="lab-hop">Delay per hop</label><span class="val" id="lab-hopv"></span>
+          <input type="range" id="lab-hop" min="0" max="2000" step="10" value="400"></div>
+        <div class="f"><label for="lab-keep">Amplitude retained per hop</label><span class="val" id="lab-keepv"></span>
+          <input type="range" id="lab-keep" min="0.1" max="1" step="0.05" value="0.7"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Circuit timing</legend>
+        <div class="f"><label for="lab-reset">Ancilla reset</label><span class="val" id="lab-resetv"></span><input type="range" id="lab-reset" min="10" max="600" step="10" value="100"></div>
+        <div class="f"><label for="lab-h">Hadamard (×2)</label><span class="val" id="lab-hv"></span><input type="range" id="lab-h" min="5" max="100" step="5" value="20"></div>
+        <div class="f"><label for="lab-cnot">CNOT (×4)</label><span class="val" id="lab-cnotv"></span><input type="range" id="lab-cnot" min="10" max="300" step="5" value="60"></div>
+        <div class="f"><label for="lab-ro">Ancilla readout</label><span class="val" id="lab-rov"></span><input type="range" id="lab-ro" min="50" max="2000" step="10" value="300"></div>
+        <div class="f"><label for="lab-delay">Electronics delay</label><span class="val" id="lab-delayv"></span><input type="range" id="lab-delay" min="0" max="1000" step="10" value="100"><span class="hint">Time for the result to reach the decoder.</span></div>
+        <div class="f"><label for="lab-T">Cycle time T</label><span class="val" id="lab-Tv"></span><input type="range" id="lab-T" min="100" max="5000" step="10" value="1000"><span class="hint">Extended automatically if operations do not fit.</span></div>
+      </fieldset>
+    </div>
+
+    <!-- ============ OUTPUT ============ -->
+    <div>
+      <div class="panel">
+        <div class="live">
+          <svg id="lab-live" viewBox="0 0 300 305"></svg>
+          <div>
+            <svg id="lab-sched" viewBox="0 0 370 76"></svg>
+            <div class="caption" id="lab-ans" style="margin-top:10px"></div>
+          </div>
+        </div>
+        <div class="row">
+          <button id="lab-play" class="primary">Play</button>
+          <button id="lab-end">Jump to end</button>
+          <button id="lab-new">New shot</button>
+          <label for="lab-speed">Speed</label><input type="range" id="lab-speed" min="50" max="3000" step="50" value="400" style="width:140px"><span class="val" id="lab-speedv"></span>
+        </div>
+      </div>
+
+      <div class="panel"><svg id="lab-time" viewBox="0 0 680 260"></svg>
+        <p class="note" style="margin:4px 0 0">Angles next to the blue marks: phase Δθ accumulated by that qubit since its previous sample (from the known noise). "flip": a Z error produced by the measurement (not visible to the decoder).</p>
+      </div>
+
+      <div class="panel">
+        <div class="row" style="margin-top:0"><label for="lab-n">Number of shots</label><input type="number" id="lab-n" min="10" max="20000" step="1" value="2000"><button id="lab-run" class="primary">Run</button><span class="err" id="lab-err"></span></div>
+        <div id="lab-stats"></div>
+      </div>
+
+      <div class="panel" id="lab-hist" style="display:none">
+        <h3 style="margin-top:0">Syndrome history</h3>
+        <div class="row" style="margin-top:0">
+          <label for="lab-shot">Shot</label><input type="number" id="lab-shot" min="1" step="1" value="1" style="width:90px">
+          <button id="lab-prev">Previous</button><button id="lab-next">Next</button><button id="lab-nextdet">Next with a detection</button>
+          <button id="lab-csv">Download CSV</button><span class="err" id="lab-shoterr"></span>
+        </div>
+        <div id="lab-shotview"></div>
+        <h3>Detections by round</h3>
+        <div id="lab-round"></div>
+        <h3>Detections per shot and spacing</h3>
+        <div id="lab-spacing"></div>
+        <h3>Temporal correlation</h3>
+        <div id="lab-memory"></div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0">Model</h3>
+        <ul style="font-size:14px;margin:0;padding-left:20px">
+          <li>Chain: fluctuation δω(t) → H(t) = ħδω(t)Z/2 → U = e<sup>−iθZ/2</sup> with θ = ∫δω dt (exact for this Hamiltonian, 1 ns steps) → Z error with P = sin²(θ/2) → syndrome → detection event. No decoder is applied in the Lab.</li>
+          <li>Each qubit is sampled at the end of its CNOT; phase accumulated afterwards counts toward the next round.</li>
+          <li>At the end of readout, the sampled phase θ becomes a Z error with probability sin²(θ/2) and is then reset.</li>
+          <li>The syndrome is the parity of the four qubits, so two errors in the same round cancel.</li>
+          <li>OU noise is generated with unit stationary variance and scaled by the peak shift, so Var(δω) is the same for every τc.</li>
+          <li>A detection event is a change in the syndrome. Latency is measured from noise onset to arrival of the first detection result.</li>
+          <li>Data qubits are treated independently; this gives correct detection timing but omits the entangled code state and correlated multi-qubit dynamics. Not included: the multilevel transmon Hamiltonian, gate pulses, T₁/T₂, gate and measurement errors.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>Decoding Drifting Noise · Lab · <a href="walkthrough.html" style="color:var(--accent)">Walkthrough</a> · <a href="report.html" style="color:var(--accent)">Research summary</a></footer>
+
+<script src="js/common.js"></script>
+<script src="js/ch8-lab.js"></script>
+</body>
+</html>

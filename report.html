@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research summary · Decoding Drifting Noise</title>
+<meta name="description" content="A short research summary by Daman Singh: how time-correlated qubit noise shows up in surface-code error correction.">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  /* Page-specific reading layout */
+  body { font-size: 18px; line-height: 1.75; }
+  header.hero, main { max-width: 760px; }
+  nav.toc .inner { max-width: 760px; }
+  header.hero { padding-top: 64px; }
+  header.hero .kicker { margin-bottom: 10px; }
+  header.hero h1 { font-family: Georgia, "Times New Roman", serif; font-size: 42px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 14px; }
+  header.hero p { font-size: 19px; line-height: 1.65; }
+  .byline { color: var(--text2); font-size: 15px !important; margin: 0 0 8px !important; }
+  .links { font-size: 15px !important; }
+  .links a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .links a:hover { text-decoration: underline; }
+  .glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 26px 0 8px; }
+  .glance div { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 16px 18px; font-size: 15px; line-height: 1.55; color: var(--text2); }
+  .glance b { display: block; color: var(--text); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
+  @media (max-width: 720px) { .glance { grid-template-columns: 1fr; } header.hero h1 { font-size: 34px; } }
+  nav.toc a { font-size: 14px; }
+  section.chapter { padding: 56px 0 32px; }
+  section.chapter .kicker { font-size: 13px; }
+  h2 { font-family: Georgia, "Times New Roman", serif; font-size: 30px; font-weight: 700; margin: 6px 0 18px; }
+  p { margin: 0 0 18px; }
+  p, li { color: var(--text); }
+  .plain { background: var(--neutral); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; padding: 14px 18px; margin: 18px 0 22px; font-size: 17px; }
+  .plain b { color: var(--accent); }
+  .takeaway { font-size: 18px; padding: 16px 20px; border-radius: 12px; }
+  .math { font-size: 19px; padding: 16px; line-height: 1.6; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 10px 0 22px; }
+  ol.steps li { counter-increment: s; position: relative; padding: 10px 0 10px 46px; border-bottom: 1px solid var(--border); }
+  ol.steps li:last-child { border-bottom: none; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  ol.steps b { color: var(--text); }
+  ol.steps .f { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; color: var(--text2); white-space: nowrap; }
+  table.simple { width: 100%; border-collapse: collapse; font-size: 16px; margin: 14px 0 24px; }
+  table.simple th { text-align: left; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2); font-weight: 600; padding: 10px 12px; border-bottom: 2px solid var(--border-strong); }
+  table.simple td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.simple tr.hi td { background: var(--accent-bg); }
+  table.simple td.num { font-variant-numeric: tabular-nums; }
+  figure { margin: 20px 0 24px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+  figcaption { font-size: 15px; color: var(--text2); margin-top: 10px; line-height: 1.55; }
+  ul.limits { padding-left: 22px; margin: 4px 0 18px; }
+  ul.limits li { margin-bottom: 6px; }
+  ol.refs { font-size: 15px; color: var(--text2); padding-left: 22px; line-height: 1.6; }
+  ol.refs li { margin-bottom: 10px; color: var(--text2); }
+  footer { max-width: 760px; margin: 0 auto; padding: 24px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="kicker">Research summary · M.S. thesis, San José State University</div>
+  <h1>When qubit noise has memory</h1>
+  <p>How slowly drifting noise in superconducting qubits shows up in surface-code error correction, and what a decoder could do about it.</p>
+  <p class="byline"><b>Daman Singh</b> · M.S. Quantum Technology · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza · November 2026</p>
+  <p class="note links"><a href="./">← Research home</a> &nbsp;·&nbsp; <a href="surface-lab.html">Open the Surface Code Lab →</a></p>
+  <div class="glance">
+    <div><b>The problem</b>Real qubit noise drifts and lingers, but most decoders assume each round of errors is independent.</div>
+    <div><b>The question</b>How much of the noise's memory reaches the error-correction record, and can a decoder use it?</div>
+    <div><b>So far</b>A complete noise-to-syndrome simulation, an interactive Surface Code Lab, and a QuTiP check of the phase model.</div>
+  </div>
+</header>
+
+<nav class="toc"><div class="inner">
+  <a href="#why">1 · Why it matters</a>
+  <a href="#model">2 · Model</a>
+  <a href="#example">3 · Worked example</a>
+  <a href="#next">4 · Next steps</a>
+  <a href="#limits">5 · Limitations</a>
+  <a href="#me">About me</a>
+</div></nav>
+
+<main>
+
+<section class="chapter" id="why">
+  <div class="kicker">1</div>
+  <h2>Why this matters</h2>
+  <p>Quantum computers make mistakes because their hardware is noisy. Error correction protects information by spreading one logical qubit over many physical qubits and checking them again and again. These checks are called <b>stabilizer measurements</b>. A program called the <b>decoder</b> reads the check results and decides which correction to apply.</p>
+  <p>Most decoders assume that errors in one round are unrelated to errors in the next. Real superconducting qubits break that assumption. Their frequency slowly drifts because of flux noise, charge noise and tiny defects in the material (two-level systems, or TLS). One drift can last several microseconds, which spans many rounds of checks.</p>
+  <div class="plain"><b>In plain terms:</b> the noise has memory. If a qubit is disturbed now, it is likely to still be disturbed a moment later, and today's decoders don't use that.</div>
+  <div class="takeaway"><b>Research question:</b> how much of the noise's memory survives through the qubit and the stabilizer checks into the syndrome record, and can a decoder use it to reduce logical errors?</div>
+</section>
+
+<section class="chapter" id="model">
+  <div class="kicker">2</div>
+  <h2>The model, one step at a time</h2>
+  <p>I follow the noise from the hardware all the way to the decoder, and check each step on its own:</p>
+  <ol class="steps">
+    <li><b>Noise.</b> The qubit's frequency wanders by a small amount <span class="f">δω(t)</span>.</li>
+    <li><b>Phase.</b> That wandering slowly turns the qubit's phase: <span class="f">θ = ∫ δω dt</span>.</li>
+    <li><b>Error.</b> At each check, the tilt becomes either no error or a full Z flip, with <span class="f">P(flip) = sin²(θ/2)</span>.</li>
+    <li><b>Syndrome.</b> The check reports +1 or −1.</li>
+    <li><b>Detection event.</b> Flagged whenever the check result changes from one round to the next (<span class="f">s<sub>r</sub> ≠ s<sub>r−1</sub></span>).</li>
+    <li><b>Decoder.</b> Reads the detection events and works out the correction.</li>
+  </ol>
+  <p>The frequency noise is modeled as an <b>Ornstein–Uhlenbeck (OU) process</b>:</p>
+  <div class="math">dξ = −(ξ / τ<sub>c</sub>) dt + σ dW</div>
+  <div class="plain"><b>In plain terms:</b> the noise is constantly pulled back toward zero while being kicked at random. The correlation time τ<sub>c</sub> is how long it takes to "forget" where it was. A long τ<sub>c</sub> means long memory.</div>
+  <p>This gives three memory times. The whole project is about how the first one turns into the third:</p>
+  <table class="simple">
+    <tr><th>Memory time</th><th>What it measures</th></tr>
+    <tr><td>τ<sub>c</sub> (environment)</td><td>How long the noise itself stays correlated</td></tr>
+    <tr><td>τ<sub>qubit</sub></td><td>How long that history stays stored in the qubit's phase</td></tr>
+    <tr class="hi"><td>τ<sub>syndrome</sub></td><td>How much correlation is left in the detection events after repeated checks. <b>This is the only one the decoder sees.</b></td></tr>
+  </table>
+</section>
+
+<section class="chapter" id="example">
+  <div class="kicker">3</div>
+  <h2>A worked example</h2>
+  <p>One run of the QuTiP simulation: a strong, TLS-like burst of OU noise (140 kHz peak, τ<sub>c</sub> = 2 µs) that starts at 0.3 µs and lasts 7 µs, checked by an X stabilizer once every microsecond for 8 rounds.</p>
+  <figure>
+    <img src="qutip_sim/output/angle_changes.png" alt="Top: frequency noise over 8 microseconds. Bottom: phase accumulated since the last check in each round, with a detection in round 2.">
+    <figcaption>Top: the frequency noise δω(t). Bottom: the phase the qubit picks up between checks. Vertical lines are stabilizer checks; the dot marks the detection event.</figcaption>
+  </figure>
+  <table class="simple">
+    <tr><th>Round</th><th>Phase since last check</th><th>P(flip)</th><th>Check result</th><th>Detection</th></tr>
+    <tr><td>1</td><td class="num">0.0°</td><td class="num">0.00</td><td>+1</td><td>—</td></tr>
+    <tr class="hi"><td>2</td><td class="num">99.3°</td><td class="num">0.58</td><td>−1</td><td><b>Yes</b></td></tr>
+    <tr><td>3</td><td class="num">108.5°</td><td class="num">0.66</td><td>−1</td><td>—</td></tr>
+    <tr><td>4</td><td class="num">63.5°</td><td class="num">0.28</td><td>−1</td><td>—</td></tr>
+    <tr><td>5–8</td><td class="num">below 16°</td><td class="num">≤ 0.02</td><td>−1</td><td>—</td></tr>
+  </table>
+  <div class="plain"><b>What this shows:</b> the noise lasted about 7 µs, yet this shot left only one detection event. Once the qubit flipped in round 2 it stayed flipped. The large phases in rounds 3 and 4 could have flipped it back, but by chance they didn't. Because each outcome is random, a single shot can hide the noise's memory. That is why the lab collects statistics over many shots, and why a correlation-aware decoder has to learn the pattern across many rounds.</div>
+</section>
+
+<section class="chapter" id="next">
+  <div class="kicker">4</div>
+  <h2>Where this is going</h2>
+  <p>The work is a ladder of experiments. Each stage adds one ingredient, so any change in behavior can be traced to its cause:</p>
+  <table class="simple">
+    <tr><th>Stage</th><th>Setup</th><th>Purpose</th></tr>
+    <tr><td>P0</td><td>No noise</td><td>Control: no detection events</td></tr>
+    <tr><td>P1</td><td>One Z error at a set time</td><td>Delay caused by the gate schedule alone</td></tr>
+    <tr><td>P2</td><td>Constant frequency offset</td><td>Adds the time it takes phase to build up</td></tr>
+    <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on that delay</td></tr>
+    <tr><td>P4</td><td>Sweep cycle time and τ<sub>c</sub></td><td>Find where the behavior changes</td></tr>
+    <tr><td>P5</td><td>Inference from many shots</td><td>Recover the phase in each round</td></tr>
+    <tr class="hi"><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τ<sub>c</sub></td></tr>
+    <tr class="hi"><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights lower the logical error rate</td></tr>
+  </table>
+  <p>The interactive tools, including the Surface Code Lab, cover the early stages. The next steps are <b>P6 and P7</b>: full multi-round surface-code circuits in Stim, decoded with space-time minimum-weight perfect matching (MWPM) in PyMatching at distances 3, 5 and 7. I will run them first with standard decoder weights, then with weights informed by the noise correlation time.</p>
+</section>
+
+<section class="chapter" id="limits">
+  <div class="kicker">5</div>
+  <h2>Limitations, stated plainly</h2>
+  <p>The model is deliberately simple, so that each step can be checked on its own. It uses a two-level qubit, and noise enters only through a frequency shift. It does not yet include:</p>
+  <ul class="limits">
+    <li>the extra energy levels of a real transmon, or leakage into them</li>
+    <li>T₁ and T₂ decay</li>
+    <li>gate and measurement errors</li>
+    <li>the shared entangled state of a full surface code</li>
+  </ul>
+  <p>The MWPM decoder in the walkthrough is a one-round teaching example. Gate timings (1 µs cycle, 60 ns CNOT, 300 ns readout) are illustrative values, not measurements from a specific device.</p>
+</section>
+
+<section class="chapter" id="me">
+  <div class="kicker">About me</div>
+  <h2>Why I'm working on this</h2>
+  <p>I came to quantum computing from computer science and economics, after two years in industry building tools that automate tedious work. What drew me to error correction is that it sits right where physics, information theory and engineering meet, and that real hardware keeps breaking the tidy assumptions our models make. I built these tools partly to understand the problem myself and partly so others can see it too.</p>
+  <p>I'm applying to PhD programs in quantum error correction and fault-tolerant quantum computing for Fall 2027. If this work interests you, I'd be glad to hear from you at <a href="mailto:dpsingh0996@gmail.com" style="color:var(--accent)">dpsingh0996@gmail.com</a> or through <a href="https://d51ngh.github.io" style="color:var(--accent)">d51ngh.github.io</a>.</p>
+</section>
+
+<section class="chapter" id="refs">
+  <div class="kicker">References</div>
+  <h2>Further reading</h2>
+  <ol class="refs">
+    <li>A. G. Fowler, M. Mariantoni, J. M. Martinis and A. N. Cleland, "Surface codes: Towards practical large-scale quantum computation," <i>Phys. Rev. A</i> 86, 032324 (2012).</li>
+    <li>Google Quantum AI, "Suppressing quantum errors by scaling a surface code logical qubit," <i>Nature</i> 614, 676–681 (2023).</li>
+    <li>C. Gidney, "Stim: a fast stabilizer circuit simulator," <i>Quantum</i> 5, 497 (2021).</li>
+    <li>O. Higgott, "PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching," <i>ACM Trans. Quantum Comput.</i> 3, 16 (2022).</li>
+    <li>G. E. Uhlenbeck and L. S. Ornstein, "On the theory of the Brownian motion," <i>Phys. Rev.</i> 36, 823 (1930).</li>
+    <li>J. R. Johansson, P. D. Nation and F. Nori, "QuTiP 2: A Python framework for the dynamics of open quantum systems," <i>Comput. Phys. Commun.</i> 184, 1234 (2013).</li>
+  </ol>
+</section>
+
+</main>
+
+<footer>
+  Decoding Drifting Noise · Daman Singh · San José State University. Parameter values are illustrative.
+</footer>
+</body>
+</html>

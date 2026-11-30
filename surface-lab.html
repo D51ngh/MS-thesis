@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface Code Lab · Noise on every data qubit of a distance-d surface code</title>
+<meta name="description" content="Distance-3 and distance-5 rotated surface code: choose which data qubits get phase noise and watch every qubit rotate and every X stabilizer fire.">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .err { font-size: 13px; color: var(--coral-dark); }
+  input[type=number] { font: inherit; font-size: 14px; width: 90px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+  .lab { max-width: 1280px; margin: 0 auto; padding: 0 24px 60px; }
+  .labhero { max-width: 1280px; margin: 0 auto; padding: 40px 24px 8px; }
+  .labhero h1 { font-size: 30px; font-weight: 600; margin: 0 0 6px; }
+  .labhero p { color: var(--text2); margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 8px; margin: 0 0 12px; background: var(--surface); }
+  legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+  .f { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 6px 0 10px; }
+  .f label { font-size: 13px; color: var(--text2); }
+  .f .val { font-size: 13px; min-width: 0; text-align: right; }
+  .f input[type=range], .f select { grid-column: 1 / span 2; width: 100%; }
+  .f .hint { grid-column: 1 / span 2; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .chk { font-size: 13px; color: var(--text2); display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+  .panel svg { width: 100%; height: auto; display: block; }
+  .panel svg text { font-family: var(--font); }
+  .live { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .live { grid-template-columns: 1fr; } }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+  .presets button { font-size: 12.5px; padding: 4px 10px; }
+  .pick { display: grid; gap: 4px; margin: 6px 0 8px; }
+  .pick button { font-size: 12px; padding: 6px 0; border-radius: 6px; }
+  .pick button.on { background: var(--coral-bg); border-color: var(--coral); color: var(--coral-dark); font-weight: 600; }
+  .mini { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 6px; }
+  .mini button { font-size: 12px; padding: 3px 9px; }
+  .mini input[type=number] { width: 64px; font-size: 13px; padding: 3px 6px; }
+  #sl-lattice g.dq { cursor: pointer; }
+  table.det td.hit { background: var(--coral-bg); color: var(--coral-dark); font-weight: 600; }
+  table.det td, table.det th { text-align: center; padding: 4px 6px; }
+  table.det td:first-child, table.det th:first-child { text-align: left; }
+  .scrub { width: 100%; }
+  .heat { max-width: 380px; margin: 0 auto; }
+  .tabs { display: flex; gap: 6px; margin: 16px 0 0; border-bottom: 1px solid var(--border); }
+  .tabs button { border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 600; color: var(--text2); margin-bottom: -1px; background: var(--bg); }
+  .tabs button.on { color: var(--accent); background: var(--surface); border-color: var(--border-strong); border-bottom: 1px solid var(--surface); }
+  #tab-ou, #tab-lab { padding-top: 16px; }
+  .step { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 14px; }
+  .step h3 { margin: 0 0 8px; font-size: 17px; }
+  .step h3 .n { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); text-align: center; line-height: 26px; font-size: 14px; margin-right: 8px; }
+  .eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 16.5px; background: var(--neutral); border-radius: 8px; padding: 8px 12px; margin: 6px 0; overflow-x: auto; line-height: 1.8; }
+  .eq b { color: var(--accent); font-weight: 600; }
+  .eq .res { color: var(--coral-dark); font-weight: 700; }
+  .tutbar { position: sticky; top: 0; z-index: 5; }
+  canvas.tut { width: 100%; display: block; border-radius: 8px; background: var(--bg); margin: 6px 0; }
+  .bigeq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 20px; line-height: 2.1; background: var(--neutral); border-radius: 10px; padding: 12px 18px; margin: 6px 0 12px; overflow-x: auto; }
+  table.vars td:first-child { white-space: nowrap; font-family: "Cambria Math", Georgia, serif; font-size: 16px; width: 150px; }
+  .v-xi { color: #d85a30; font-weight: 700; } .v-tc, .v-a { color: #7a5af0; font-weight: 700; } .v-A { color: #0f8a6a; font-weight: 700; }
+  .v-env, .v-td { color: #b8860b; font-weight: 700; } .v-dw { color: #c2410c; font-weight: 700; } .v-th { color: #2f6fbd; font-weight: 700; } .v-p { color: #be185d; font-weight: 700; }
+  @media (prefers-color-scheme: dark) {
+    .v-xi { color: #f0997b; } .v-tc, .v-a { color: #b4a5ff; } .v-A { color: #5dcaa5; } .v-env, .v-td { color: #f2c14e; } .v-dw { color: #fb923c; } .v-th { color: #85b7eb; } .v-p { color: #f472b6; }
+  }
+  table.calc td, table.calc th { text-align: right; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+  table.calc td:first-child, table.calc th:first-child { text-align: left; }
+  .tw { overflow-x: auto; max-width: 100%; }
+  input.txt { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); width: 200px; }
+  .lab, .grid > div { min-width: 0; }
+  .guide { max-width: 1280px; margin: 10px auto 0; padding: 0 24px; }
+  .guidebox { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; background: var(--surface); padding: 12px 16px; }
+  .guidebox h2 { margin: 0 0 6px; font-size: 18px; }
+  .guidebox p { margin: 4px 0; color: var(--text2); }
+  .guidebox ol { margin: 8px 0 0; padding-left: 22px; color: var(--text2); }
+  .guidebox li { margin: 4px 0; }
+  .guidebox a { color: var(--accent); }
+  .section-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+</style>
+</head>
+<body>
+
+<header class="labhero">
+  <div class="kicker">Decoding Drifting Noise · Surface Code Lab · Damanpreet Singh</div>
+  <h1>Surface Code Lab</h1>
+  <p>A rotated surface code of distance <i>d</i>: <i>d</i>² data qubits (Bloch spheres) joined to their ancillas. X stabilizers (blue) catch phase (Z) errors; Z stabilizers (purple) catch bit flips and stay quiet under pure phase noise. Choose which data qubits the noise hits (one, several or all) and watch every qubit rotate, every check fire, and the MWPM decoder pair the detections (teal) and correct them.</p>
+  <p class="note">Parameter values are illustrative, not device measurements.</p>
+  <p class="note"><b>Scope:</b> this is a transparent teaching and timing model. It does not yet simulate the full entangled gate-level circuit, noisy measurements, or the final correlation-aware decoder comparison. For the overall thesis question, read the <a href="report.html" style="color:var(--accent)">research summary</a> first.</p>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabbtn-lab" class="on" aria-selected="true" data-tab="lab">Lab</button>
+    <button role="tab" id="tabbtn-ou" aria-selected="false" data-tab="ou">OU noise: how it works</button>
+  </div>
+</header>
+
+<div class="guide">
+  <div class="guidebox">
+    <h2>How to use this page</h2>
+    <p>Follow the steps in order. The controls change the physical noise; the diagrams show what the code and decoder can observe.</p>
+    <ol>
+      <li><b>Start in the Lab tab.</b> Choose a preset, then click <b>New shot</b> or <b>Play</b>.</li>
+      <li><b>Read the lattice.</b> Orange shows frequency noise and blue marks show when each data qubit is sampled.</li>
+      <li><b>Follow one round.</b> Phase accumulates between samples, becomes a probabilistic Z error, and may change an X-stabilizer result.</li>
+      <li><b>Inspect the syndrome history.</b> Run many shots to measure detection probability, latency, and whether events cluster in time.</li>
+      <li><b>Open “OU noise: how it works.”</b> Use that tab after the lab to connect the plots to the correlation time <i>τ</i><sub>c</sub> and <i>P</i>(Z) = sin²(<i>θ</i>/2).</li>
+    </ol>
+    <p class="note">For the overall thesis question and what is implemented versus planned, read the <a href="report.html">research summary</a> first.</p>
+  </div>
+</div>
+
+<!-- ============ OU MODEL TAB ============ -->
+<div class="lab" id="tab-ou" hidden>
+  <div class="panel tutbar">
+    <div class="row" style="margin:0">
+      <label for="ou-q">Follow data qubit</label><select id="ou-q"></select>
+      <button id="ou-new">New shot</button>
+      <span class="note">Everything below uses the inputs you set in the Lab tab and the shot currently shown there.</span>
+    </div>
+  </div>
+
+  <!-- Intro in plain words -->
+  <div class="step">
+    <h3>The idea in one picture</h3>
+    <p style="margin:0">The qubit's frequency <b>wanders</b> a little (that is the noise). While it wanders, the qubit slowly <b>twists</b> away from where it should be. Every round, the stabilizer <b>checks</b> it: a small twist almost never becomes an error, a big twist often does. After each check the twist starts again from zero.</p>
+  </div>
+
+  <!-- Round by round storyboard -->
+  <div class="step">
+    <h3>Round by round: what happens to this qubit</h3>
+    <p class="note" style="margin-top:0">Each column is one round. Top: the noise during that round (orange pushes the twist forward, blue pushes it back). Middle: how far the qubit has twisted when it is checked. Bottom: the chance that the check turns that twist into an error, and what actually happened.</p>
+    <canvas id="tut-story" class="tut"></canvas>
+    <div class="row"><button id="tut-splay" class="primary">Pause</button><button id="tut-sreplay">Replay</button><span class="note">Click a column to look at that round in sections 4 and 5.</span></div>
+  </div>
+
+  <!-- 1. memory -->
+  <div class="step">
+    <h3><span class="n">1</span>The wander, and how long it remembers</h3>
+    <p>All three lines are the same amount of noise. The only difference is <b>memory</b> (τ<sub>c</sub>). Short memory: the noise flips direction all the time, so its pushes cancel out. Long memory: the noise keeps pushing the same way for a long time, so the twist keeps growing. That is why slowly drifting noise is the dangerous kind.</p>
+    <canvas id="tut-tau" class="tut"></canvas>
+    <div class="row"><label for="tut-tc">Try a different memory for the middle line</label><input type="range" id="tut-tc" min="10" max="20000" step="10" style="width:220px"><span class="val" id="tut-tcv"></span><span class="note">(only changes this picture, not the lab)</span></div>
+  </div>
+
+  <!-- 2. strength -->
+  <div class="step">
+    <h3><span class="n">2</span>Strength: how fast the qubit twists</h3>
+    <p>Stronger noise (a bigger frequency shift f) twists the qubit faster. Here the noise is held at full strength so you can see the top speed. Real noise speeds up, slows down and reverses as it wanders.</p>
+    <canvas id="tut-f" class="tut"></canvas>
+    <div class="row"><label for="tut-fk">Try a different strength</label><input type="range" id="tut-fk" min="5" max="1000" step="5" style="width:220px"><span class="val" id="tut-fkv"></span><span class="note">(only changes this picture)</span></div>
+  </div>
+
+  <!-- 3. envelope -->
+  <div class="step">
+    <h3><span class="n">3</span>When the noise is on, and how it fades</h3>
+    <p>The gold line is how strong the noise is allowed to be over the whole shot: it switches on, fades away (decay), and switches off. A qubit further from where the noise started gets it later and weaker. The faint orange line is the actual noise on this qubit in this shot.</p>
+    <canvas id="tut-env" class="tut"></canvas>
+  </div>
+
+  <!-- 4. twist builds up -->
+  <div class="step">
+    <h3><span class="n">4</span>The twist builds up between checks</h3>
+    <p>Watch the shaded area grow: that area <b>is</b> the twist. Orange area twists the qubit forward, blue area twists it back. At each check (blue dashed line) the twist is handed to the stabilizer and starts again from zero.</p>
+    <canvas id="tut-int" class="tut"></canvas>
+    <div class="row"><button id="tut-play" class="primary">Pause</button><button id="tut-restart">Restart</button><label for="tut-speed">Speed</label><input type="range" id="tut-speed" min="100" max="3000" step="50" value="600" style="width:160px"><span class="val" id="tut-speedv"></span></div>
+  </div>
+
+  <!-- 5. twist to error -->
+  <div class="step">
+    <h3><span class="n">5</span>From twist to error</h3>
+    <p>The curve shows how the chance of an error grows with the twist: almost zero for a small twist, a coin flip at a quarter turn, certain at a half turn. Then the dice are rolled: the arrow drops onto the bar, and if it lands in the red part the qubit gets an error and its stabilizers light up.</p>
+    <canvas id="tut-prob" class="tut"></canvas>
+    <div class="row"><button id="tut-rprev">◀ Previous round</button><button id="tut-rnext">Next round ▶</button><span class="note">Follows the animation above automatically.</span></div>
+  </div>
+</div>
+
+<div class="lab" id="tab-lab">
+  <div class="section-label">Step 1 · Choose a starting example</div>
+  <div class="presets">
+    <span class="note" style="align-self:center">Presets:</span>
+    <button data-preset="single">One qubit, TLS burst (140 kHz)</button>
+    <button data-preset="allIndep">All qubits, independent drift (OU)</button>
+    <button data-preset="allCommon">All qubits, common-mode drift (correlated)</button>
+    <button data-preset="spread">Burst spreading from the centre</button>
+    <button data-preset="fast">Fast cycle (300 ns)</button>
+  </div>
+
+  <div class="grid">
+    <!-- ============ CONTROLS ============ -->
+    <div>
+      <div class="section-label">Step 2 · Set the physical noise and circuit</div>
+      <fieldset>
+        <legend>Code</legend>
+        <div class="f"><label for="sl-d">Distance d</label><span></span>
+          <select id="sl-d"><option value="3">d = 3 (9 data, 4 X + 4 Z ancillas)</option><option value="5">d = 5 (25 data, 12 X + 12 Z ancillas)</option></select></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Which qubits get noise</legend>
+        <div class="note" id="sl-pickinfo"></div>
+        <div class="pick" id="sl-pick"></div>
+        <div class="mini">
+          <button id="sl-all">All</button><button id="sl-none">None</button>
+          <span class="note">Random</span><input type="number" id="sl-rn" min="1" max="25" step="1" value="3"><button id="sl-rand">Pick</button>
+        </div>
+        <span class="err" id="sl-rerr"></span>
+        <div class="note">You can also click a sphere in the lattice to toggle it.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Noise (applied to every chosen qubit)</legend>
+        <div class="f"><label for="sl-tn">Onset time t<sub>n</sub></label><span class="val" id="sl-tnv"></span>
+          <input type="range" id="sl-tn" min="0" max="6000" step="10" value="300"></div>
+        <div class="f"><label for="sl-dur">Duration</label><span class="val" id="sl-durv"></span>
+          <input type="range" id="sl-dur" min="20" max="8000" step="10" value="2000"></div>
+        <div class="f"><label for="sl-td">Decay time t<sub>d</sub></label><span class="val" id="sl-tdv"></span>
+          <input type="range" id="sl-td" min="50" max="20000" step="50" value="1500"><span class="hint">Amplitude ∝ e<sup>−t/t<sub>d</sub></sup>. Maximum = no decay.</span></div>
+        <div class="f"><label for="sl-f">Peak frequency shift</label><span class="val" id="sl-fv"></span>
+          <input type="range" id="sl-f" min="0.005" max="1" step="0.005" value="0.14"><span class="hint" id="sl-fhint">Typical transmon range: 5–140 kHz.</span></div>
+        <div class="f"><label for="sl-type">Type</label><span></span>
+          <select id="sl-type"><option value="steady">Steady</option><option value="ou">OU (fluctuating)</option></select></div>
+        <div class="f"><label for="sl-tc">Correlation time τc</label><span class="val" id="sl-tcv"></span>
+          <input type="range" id="sl-tc" min="10" max="5000" step="10" value="500"><span class="hint">OU only. Variance-normalized (σ = √(2V/τc)).</span></div>
+        <div class="f"><label for="sl-corr">Between qubits (OU)</label><span></span>
+          <select id="sl-corr"><option value="indep">Independent: each qubit its own fluctuation</option><option value="common">Common-mode: same fluctuation on all (correlated)</option></select></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Spread to neighbours</legend>
+        <label class="chk"><input type="checkbox" id="sl-prop"> Spread from the chosen qubits to nearby data qubits</label>
+        <div class="f"><label for="sl-hop">Delay per hop</label><span class="val" id="sl-hopv"></span>
+          <input type="range" id="sl-hop" min="0" max="2000" step="10" value="400"></div>
+        <div class="f"><label for="sl-keep">Amplitude retained per hop</label><span class="val" id="sl-keepv"></span>
+          <input type="range" id="sl-keep" min="0.1" max="1" step="0.05" value="0.7"></div>
+        <div class="f"><label for="sl-maxh">Maximum hops</label><span class="val" id="sl-maxhv"></span>
+          <input type="range" id="sl-maxh" min="1" max="8" step="1" value="2"><span class="hint">A hop is one lattice step (up, down, left, right) from the nearest chosen qubit.</span></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Circuit timing (all ancillas in parallel)</legend>
+        <div class="f"><label for="sl-reset">Ancilla reset</label><span class="val" id="sl-resetv"></span><input type="range" id="sl-reset" min="10" max="600" step="10" value="100"></div>
+        <div class="f"><label for="sl-h">Hadamard (×2, X checks)</label><span class="val" id="sl-hv"></span><input type="range" id="sl-h" min="5" max="100" step="5" value="20"></div>
+        <div class="f"><label for="sl-cnot">CNOT layer (×4)</label><span class="val" id="sl-cnotv"></span><input type="range" id="sl-cnot" min="10" max="300" step="5" value="60"></div>
+        <div class="f"><label for="sl-ro">Ancilla readout</label><span class="val" id="sl-rov"></span><input type="range" id="sl-ro" min="50" max="2000" step="10" value="300"></div>
+        <div class="f"><label for="sl-delay">Electronics delay</label><span class="val" id="sl-delayv"></span><input type="range" id="sl-delay" min="0" max="1000" step="10" value="100"><span class="hint">Time for the result to reach the decoder.</span></div>
+        <div class="f"><label for="sl-T">Cycle time T</label><span class="val" id="sl-Tv"></span><input type="range" id="sl-T" min="100" max="5000" step="10" value="1000"><span class="hint">Extended automatically if operations do not fit.</span></div>
+      </fieldset>
+    </div>
+
+    <!-- ============ OUTPUT ============ -->
+    <div>
+      <div class="section-label">Step 3 · Watch the code respond</div>
+      <div class="panel">
+        <div class="live">
+          <svg id="sl-lattice"></svg>
+          <div>
+            <svg id="sl-sched" viewBox="0 0 370 76"></svg>
+            <div class="caption" id="sl-ans" style="margin-top:10px"></div>
+            <div id="sl-detgrid"></div>
+          </div>
+        </div>
+        <input type="range" class="scrub" id="sl-scrub" min="0" max="1000" step="1" value="0" aria-label="Time in the shot">
+        <div class="row">
+          <button id="sl-play" class="primary">Play</button>
+          <button id="sl-end">Jump to end</button>
+          <button id="sl-new">New shot</button>
+          <label for="sl-speed">Speed</label><input type="range" id="sl-speed" min="50" max="3000" step="50" value="400" style="width:140px"><span class="val" id="sl-speedv"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row" style="margin-top:0"><label for="sl-group">Group lanes</label>
+          <select id="sl-group">
+            <option value="xz">By stabilizer: X groups, then Z groups</option>
+            <option value="x">By stabilizer: X groups only</option>
+            <option value="data">By data qubit (D1, D2, …)</option>
+          </select></div>
+        <svg id="sl-time"></svg>
+        <p class="note" style="margin:4px 0 0"><b>D</b> = data qubit, <b>X</b> / <b>Z</b> = stabilizer (ancilla). Noise acts only on data qubits; a stabilizer just reads the parity of its data qubits. Each coloured band is one stabilizer, with the data qubits it checks listed under it (a data qubit shared by two stabilizers appears in both groups). Orange: frequency error δω. Blue ticks: when that data qubit is sampled. Angles: phase Δθ since the previous sample. "flip": a Z error on that data qubit (hidden from the decoder). ●: the stabilizer detected a change, with its new value ±1. Dots at the very top: how many X stabilizers fired in that round.</p>
+      </div>
+
+      <div class="panel">
+        <div class="row" style="margin-top:0"><label for="sl-n">Number of shots</label><input type="number" id="sl-n" min="10" max="20000" step="1" value="1000"><button id="sl-run" class="primary">Run</button><span class="err" id="sl-err"></span></div>
+        <div id="sl-stats"></div>
+      </div>
+
+      <div class="panel" id="sl-hist" style="display:none">
+        <h3 style="margin-top:0">Syndrome history</h3>
+        <div class="row" style="margin-top:0">
+          <label for="sl-shot">Shot</label><input type="number" id="sl-shot" min="1" step="1" value="1">
+          <button id="sl-prev">Previous</button><button id="sl-next">Next</button><button id="sl-nextdet">Next with a detection</button>
+          <button id="sl-csv">Download CSV</button><span class="err" id="sl-shoterr"></span>
+        </div>
+        <div id="sl-shotview"></div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0">Model</h3>
+        <ul style="font-size:14px;margin:0;padding-left:20px">
+          <li>Rotated surface code of distance d: data qubits on a d × d grid, weight-4 checks inside, weight-2 checks on the boundary (X on top and bottom, Z on left and right).</li>
+          <li>Each chosen data qubit gets δω(t) → H = ħδωZ/2 → θ = ∫δω dt (1 ns steps). Every chosen qubit uses the same onset, duration, decay and strength. With OU noise, "independent" draws a separate fluctuation per qubit, "common-mode" uses one shared fluctuation (spatially correlated noise).</li>
+          <li>All ancillas run in parallel: reset, H, four CNOT layers (X checks in Z order NW-NE-SW-SE, Z checks in N order NW-SW-NE-SE), H, readout.</li>
+          <li>A data qubit is sampled once per round, at the end of the last CNOT layer that touches it from an X check, so every X check next to it sees the same Z error. At readout the sampled phase becomes a Z error with P = sin²(θ/2) and is reset.</li>
+          <li>X-check syndrome = parity of the Z errors on its data qubits; a detection event is a change from the previous round. Latency: noise onset to the arrival of the first detection result.</li>
+          <li>Speed-up for "Run": OU noise is drawn exactly every min(10 ns, τc/20, t<sub>d</sub>/20) and interpolated linearly between draws (the animated shot uses 1 ns steps throughout).</li>
+          <li><b>Decoder (MWPM):</b> when each round's result arrives, its detection events are paired by an exact minimum-weight perfect matching (any event may also pair with the left/right boundary). Edge weights are uniform: each data qubit is one step between the X checks that contain it. Every pair gets a Z correction along a shortest path (teal on the lattice), tracked in software as a Pauli frame. The logical qubit is flipped if the remaining Z errors after correction cross the lattice from left to right (odd overlap with the logical X on the left column). Because this model has no measurement errors, every Z error shows up in the round it happens, so the round-by-round matching is the full space-time MWPM.</li>
+          <li>Only phase noise is modelled, so Z checks never fire. Not included: T₁/T₂, gate and measurement errors, hook errors, the entangled code state.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>Decoding Drifting Noise · Surface Code Lab</footer>
+
+<script src="js/common.js"></script>
+<script src="js/surface-lab.js"></script>
+<script src="js/ou-tutorial.js"></script>
+</body>
+</html>
