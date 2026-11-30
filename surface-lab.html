@@ -103,7 +103,7 @@
     <div class="exp">
       <div class="exp-h"><span class="exp-n">2</span><b>Independent vs. correlated drift</b><button class="primary" data-exp="2a">Run independent</button><button class="primary" data-exp="2b">Run correlated</button></div>
       <p>All nine data qubits drift with the same strength and memory. The only difference: in the first run each qubit drifts on its own, in the second they all drift together.</p>
-      <p class="look"><b>What to notice:</b> correlated drift produces detections in <i>fewer</i> shots (about 66% vs 78%), yet the logical error rate after decoding nearly doubles (about 12&ndash;13% vs 7&ndash;8%). The standard decoder assumes independent errors, so it fixes about 81% of the shots that had an error instead of about 90%. <b>This gap is what my thesis is about.</b></p>
+      <p class="look"><b>What to notice:</b> compare the two runs: how many shots show detection events, and how often the decoder still fails. Even at the same drift strength, the two cases behave differently in this teaching model. I am testing how shared and independent drift affect detection events and logical decoding in the full Stim pipeline. <b>This comparison is the question my thesis studies.</b></p>
     </div>
     <div class="exp">
       <div class="exp-h"><span class="exp-n">3</span><b>Checking more often</b><button class="primary" data-exp="3">Run experiment 3</button></div>

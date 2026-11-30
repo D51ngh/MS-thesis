@@ -53,6 +53,7 @@
   <div class="btns">
     <a class="primary" href="report.html">Read my research summary →</a>
     <a href="surface-lab.html">Explore the Surface Code Lab</a>
+    <a class="plain" href="https://github.com/D51ngh/MS-thesis">Code on GitHub</a>
   </div>
 </header>
 
@@ -86,9 +87,9 @@
       <li><span class="badge b-impl">Implemented</span><span>Ornstein–Uhlenbeck noise-to-syndrome model, gate-timing experiments and syndrome-history statistics, in the Surface Code Lab (distance 3 and 5) and the walkthrough.</span></li>
       <li><span class="badge b-impl">Implemented</span><span>Multi-round distance-3, 5 and 7 surface-code circuits in Stim, decoded with PyMatching, with an independent-noise baseline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>).</span></li>
       <li><span class="badge b-val">Validated</span><span>The phase model, checked against a QuTiP simulation of the qubit under the same noise.</span></li>
-      <li><span class="badge b-prog">In progress</span><span>Recovering the phase picked up in each round from the statistics of many shots.</span></li>
-      <li><span class="badge b-plan">Planned</span><span>Adding drifting (Ornstein–Uhlenbeck) noise to those Stim circuits and comparing the logical error rate with the independent-noise baseline.</span></li>
-      <li><span class="badge b-plan">Planned</span><span>A correlation-aware decoder that uses the noise correlation time to set its weights.</span></li>
+      <li><span class="badge b-prog">In progress</span><span>Collecting simulation data to measure how temporal noise correlations appear in syndrome histories.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>Completing the distance-3, 5 and 7 comparisons with drifting (Ornstein–Uhlenbeck) noise in Stim, against the independent-noise baseline.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>Testing decoder models that use temporal correlations, including error weights estimated from the syndrome history.</span></li>
     </ul>
   </section>
 
