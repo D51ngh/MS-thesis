@@ -52,6 +52,12 @@
   ol.refs { font-size: 15px; color: var(--text2); padding-left: 22px; line-height: 1.6; }
   ol.refs li { margin-bottom: 10px; color: var(--text2); }
   footer { max-width: 760px; margin: 0 auto; padding: 24px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--border); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .b-impl { background: #e3f4ea; color: #1f6b3d; } .b-val { background: #e4eefc; color: #1f4f96; } .b-prog { background: #fdf0dc; color: #8a5300; } .b-plan { background: #f1efe9; color: #6b5f46; }
+  @media (prefers-color-scheme: dark) { .b-impl { background: #173a26; color: #9fe0b7; } .b-val { background: #18294a; color: #a9c6f5; } .b-prog { background: #3d2c12; color: #f2c98a; } .b-plan { background: #34302a; color: #d8cdb5; } }
+  h3.sub { font-size: 14px; letter-spacing: .07em; text-transform: uppercase; color: var(--text2); margin: 28px 0 10px; }
+  @page { size: Letter; margin: 0.6in 0.7in; }
+  @media print { html, body { background: #fff !important; } nav.toc, .links { display: none !important; } body { font-size: 11pt; line-height: 1.5; } header.hero { padding: 0 0 6px !important; } header.hero h1 { font-size: 26pt; } section.chapter { padding: 14px 0 4px !important; } h2 { font-size: 17pt; margin: 2px 0 8px; } p { margin: 0 0 9px; } .plain, .takeaway { padding: 8px 12px; margin: 8px 0 12px; font-size: 10.5pt; } figure { margin: 8px auto 12px; max-width: 72%; } figure, table, .plain, .takeaway, ol.steps li { break-inside: avoid; } ol.steps li { padding: 4px 0 4px 40px; } table.simple { font-size: 10pt; margin: 6px 0 12px; } table.simple td, table.simple th { padding: 5px 8px; } .glance div { padding: 10px 12px; font-size: 9.5pt; } a { color: inherit; text-decoration: none; } h2, h3 { break-after: avoid; } }
 </style>
 </head>
 <body>
@@ -61,7 +67,7 @@
   <h1>When qubit noise has memory</h1>
   <p>How slowly drifting noise in superconducting qubits shows up in surface-code error correction, and what a decoder could do about it.</p>
   <p class="byline"><b>Daman Singh</b> · M.S. Quantum Technology · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza · November 2026</p>
-  <p class="note links"><a href="./">← Research home</a> &nbsp;·&nbsp; <a href="surface-lab.html">Open the Surface Code Lab →</a></p>
+  <p class="note links"><a href="./">← Research home</a> &nbsp;·&nbsp; <a href="surface-lab.html">Open the Surface Code Lab →</a> &nbsp;·&nbsp; <a href="research-summary.pdf">Download PDF</a></p>
   <div class="glance">
     <div><b>The problem</b>Real qubit noise drifts and lingers, but most decoders assume each round of errors is independent.</div>
     <div><b>The question</b>How much of the noise's memory reaches the error-correction record, and can a decoder use it?</div>
@@ -92,7 +98,10 @@
 <section class="chapter" id="model">
   <div class="kicker">2</div>
   <h2>The model, one step at a time</h2>
-  <p>I follow the noise from the hardware all the way to the decoder, and check each step on its own:</p>
+  <h3 class="sub">Basic explanation</h3>
+  <p>A qubit's frequency is never perfectly steady. When it drifts, the qubit's phase slowly turns. If it turns far enough, the next check sees it as an error. The surface code's checks flag that error, and the decoder decides how to fix it. Because the drift lasts a while, errors in one round make errors in the next rounds more likely. I follow that chain from start to finish and ask how much of the drift's memory the decoder can still see.</p>
+  <h3 class="sub">Technical details</h3>
+  <p>Each step is modelled and checked on its own:</p>
   <ol class="steps">
     <li><b>Noise.</b> The qubit's frequency wanders by a small amount <span class="f">δω(t)</span>.</li>
     <li><b>Phase.</b> That wandering slowly turns the qubit's phase: <span class="f">θ = ∫ δω dt</span>.</li>
@@ -137,17 +146,17 @@
   <h2>Where this is going</h2>
   <p>The work is a ladder of experiments. Each stage adds one ingredient, so any change in behavior can be traced to its cause:</p>
   <table class="simple">
-    <tr><th>Stage</th><th>Setup</th><th>Purpose</th></tr>
-    <tr><td>P0</td><td>No noise</td><td>Control: no detection events</td></tr>
-    <tr><td>P1</td><td>One Z error at a set time</td><td>Delay caused by the gate schedule alone</td></tr>
-    <tr><td>P2</td><td>Constant frequency offset</td><td>Adds the time it takes phase to build up</td></tr>
-    <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on that delay</td></tr>
-    <tr><td>P4</td><td>Sweep cycle time and τ<sub>c</sub></td><td>Find where the behavior changes</td></tr>
-    <tr><td>P5</td><td>Inference from many shots</td><td>Recover the phase in each round</td></tr>
-    <tr class="hi"><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τ<sub>c</sub></td></tr>
-    <tr class="hi"><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights lower the logical error rate</td></tr>
+    <tr><th>Stage</th><th>Setup</th><th>Purpose</th><th>Status</th></tr>
+    <tr><td>P0</td><td>No noise</td><td>Control: no detection events</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr><td>P1</td><td>One Z error at a set time</td><td>Delay caused by the gate schedule alone</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr><td>P2</td><td>Constant frequency offset</td><td>Adds the time it takes phase to build up</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on that delay</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr><td>P4</td><td>Sweep cycle time and τ<sub>c</sub></td><td>Find where the behavior changes</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr><td>P5</td><td>Inference from many shots</td><td>Recover the phase in each round</td><td><span class="badge b-prog">In progress</span></td></tr>
+    <tr class="hi"><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τ<sub>c</sub></td><td><span class="badge b-plan">Planned</span></td></tr>
+    <tr class="hi"><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights lower the logical error rate</td><td><span class="badge b-plan">Planned</span></td></tr>
   </table>
-  <p>The interactive tools, including the Surface Code Lab, cover the early stages. The next steps are <b>P6 and P7</b>: full multi-round surface-code circuits in Stim, decoded with space-time minimum-weight perfect matching (MWPM) in PyMatching at distances 3, 5 and 7. I will run them first with standard decoder weights, then with weights informed by the noise correlation time.</p>
+  <p>Stages P0 to P4 are built into the interactive tools, including the Surface Code Lab, and the phase model is <span class="badge b-val">Validated</span> against QuTiP. The next steps are <b>P6 and P7</b>: full multi-round surface-code circuits in Stim, decoded with space-time minimum-weight perfect matching (MWPM) in PyMatching at distances 3, 5 and 7. I will run them first with standard decoder weights, then with weights informed by the noise correlation time.</p>
 </section>
 
 <section class="chapter" id="limits">

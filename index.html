@@ -3,86 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Damanpreet Singh · Quantum Error Correction</title>
-<meta name="description" content="Research portfolio of Damanpreet Singh: time-correlated noise, surface-code error correction, and decoding.">
+<title>Daman Singh · M.S. thesis · Time-correlated noise and surface-code decoding</title>
+<meta name="description" content="M.S. thesis research by Daman Singh: how time-correlated noise in superconducting qubits affects surface-code decoding.">
 <link rel="stylesheet" href="css/style.css">
 <style>
-  .landing { max-width: 1040px; margin: 0 auto; padding: 0 24px 64px; }
-  .hero-landing { max-width: 1040px; margin: 0 auto; padding: 72px 24px 34px; }
-  .hero-landing h1 { max-width: 820px; font-size: clamp(34px, 6vw, 62px); line-height: 1.04; margin: 10px 0 18px; letter-spacing: -0.035em; }
-  .hero-landing .lead { max-width: 760px; font-size: 20px; line-height: 1.55; color: var(--text2); }
-  .hero-landing .links { margin-top: 24px; display: flex; gap: 10px; flex-wrap: wrap; }
-  .hero-landing .links a { display: inline-block; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; text-decoration: none; color: var(--text); background: var(--surface); }
-  .hero-landing .links a.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  body { font-size: 17px; }
+  .landing { max-width: 900px; margin: 0 auto; padding: 0 24px 64px; }
+  .hero-landing { max-width: 900px; margin: 0 auto; padding: 64px 24px 28px; }
   .eyebrow { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .landing-section { margin: 28px 0; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-  .landing-section h2 { margin-top: 0; font-size: 24px; }
-  .landing-section p { max-width: 850px; line-height: 1.65; }
-  .question { border-left: 4px solid var(--accent); padding: 12px 18px; margin: 18px 0; background: var(--accent-bg); font-size: 19px; line-height: 1.5; }
-  .pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
-  .pipeline div { padding: 12px 10px; border: 1px solid var(--border); border-radius: 8px; text-align: center; color: var(--text2); font-size: 14px; }
+  .hero-landing h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4.6vw, 44px); line-height: 1.18; margin: 12px 0 16px; letter-spacing: -0.01em; }
+  .hero-landing .lead { font-size: 19px; line-height: 1.6; color: var(--text2); max-width: 760px; }
+  .btns { margin-top: 24px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btns a { display: inline-block; padding: 12px 18px; border: 1px solid var(--border-strong); border-radius: 10px; text-decoration: none; color: var(--text); background: var(--surface); font-weight: 600; font-size: 16px; }
+  .btns a.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btns a.plain { border: none; background: none; color: var(--accent); padding: 12px 6px; font-weight: 600; }
+  .landing-section { margin: 26px 0; padding: 26px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  .landing-section h2 { margin: 6px 0 14px; font-family: Georgia, "Times New Roman", serif; font-size: 26px; }
+  .landing-section p { line-height: 1.7; }
+  .pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  .pipeline div { padding: 12px 10px; border: 1px solid var(--border); border-radius: 10px; text-align: center; color: var(--text2); font-size: 14px; line-height: 1.45; }
   .pipeline b { display: block; color: var(--text); margin-bottom: 4px; }
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .card { padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
-  .card h3 { margin: 0 0 8px; font-size: 17px; }
-  .card p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
-  .card a { color: var(--accent); font-weight: 600; }
-  .status { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .status div { padding: 14px; border-radius: 8px; background: var(--neutral); }
-  .status b { display: block; margin-bottom: 5px; }
+  .cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 18px; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; }
+  .card .num { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); }
+  .card h3 { margin: 6px 0 8px; font-size: 18px; }
+  .card p { margin: 0 0 14px; font-size: 15px; line-height: 1.55; color: var(--text2); flex: 1; }
+  .card a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .card.main { border: 2px solid var(--accent); }
+  ul.status { list-style: none; padding: 0; margin: 8px 0 0; }
+  ul.status li { display: grid; grid-template-columns: 120px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); line-height: 1.55; }
+  ul.status li:last-child { border-bottom: none; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; text-align: center; align-self: start; }
+  .b-impl { background: #e3f4ea; color: #1f6b3d; }
+  .b-val { background: #e4eefc; color: #1f4f96; }
+  .b-prog { background: #fdf0dc; color: #8a5300; }
+  .b-plan { background: #f1efe9; color: #6b5f46; }
+  @media (prefers-color-scheme: dark) { .b-impl { background: #173a26; color: #9fe0b7; } .b-val { background: #18294a; color: #a9c6f5; } .b-prog { background: #3d2c12; color: #f2c98a; } .b-plan { background: #34302a; color: #d8cdb5; } }
   footer { text-align: center; }
-  @media (max-width: 720px) { .pipeline, .cards, .status { grid-template-columns: 1fr; } .hero-landing { padding-top: 44px; } }
+  @media (max-width: 720px) { .pipeline, .cards, .cards.two { grid-template-columns: 1fr; } ul.status li { grid-template-columns: 1fr; gap: 6px; } .hero-landing { padding-top: 40px; } }
 </style>
 </head>
 <body>
 <header class="hero-landing">
-  <div class="eyebrow">Damanpreet Singh · M.S. Quantum Technology</div>
-  <h1>Understanding how time-correlated noise affects quantum error correction.</h1>
-  <p class="lead">I study how memory in superconducting-qubit noise survives the error-correction process—from physical frequency fluctuations to stabilizer detection events—and whether a decoder can use that information to reduce logical errors.</p>
-  <p class="note">San José State University · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza</p>
-  <div class="links">
-    <a class="primary" href="report.html">Read the research summary →</a>
-    <a href="surface-lab.html">Open the interactive lab</a>
+  <div class="eyebrow">Daman Singh · M.S. thesis · San José State University</div>
+  <h1>I study how time-correlated noise in superconducting qubits affects surface-code decoding, and how decoders can use that temporal structure.</h1>
+  <p class="lead">Real qubit noise drifts and lingers for several rounds of error correction, but most decoders assume every round is independent. My thesis follows that memory from the hardware to the decoder.</p>
+  <p class="note">Advisors: Prof. Hilary Hurst (Physics &amp; Astronomy) and Prof. Robert Morelos-Zaragoza (Electrical Engineering)</p>
+  <div class="btns">
+    <a class="primary" href="report.html">Read my research summary →</a>
+    <a href="surface-lab.html">Explore the Surface Code Lab</a>
+    <a class="plain" href="research-summary.pdf">Download summary (PDF)</a>
   </div>
 </header>
 
 <main class="landing">
   <section class="landing-section">
-    <div class="eyebrow">Research question</div>
-    <h2>When noise has memory, what does the decoder actually see?</h2>
-    <div class="question"><b>How much of the environment’s temporal correlation survives in the syndrome record, and can that information improve logical-error suppression?</b></div>
-    <p>Superconducting qubits can experience frequency drift that remains correlated over several error-correction cycles. My thesis measures how that memory changes as it passes through the qubit, stabilizer measurements, and decoder.</p>
-  </section>
-
-  <section class="landing-section">
-    <div class="eyebrow">The pipeline</div>
-    <h2>What the project follows</h2>
-    <div class="pipeline">
-      <div><b>1 · Noise</b>OU frequency drift δω(t)</div>
-      <div><b>2 · Phase</b>θ = ∫δω dt</div>
-      <div><b>3 · Fault</b>P(Z) = sin²(θ/2)</div>
-      <div><b>4 · Syndrome</b>Detection events</div>
-      <div><b>5 · Decoder</b>MWPM and logical errors</div>
-    </div>
-  </section>
-
-  <section class="landing-section">
     <div class="eyebrow">Start here</div>
-    <h2>Two pages are enough</h2>
+    <h2>Three pages, in this order</h2>
     <div class="cards">
-      <article class="card"><h3>Research summary</h3><p>The committee-level overview: motivation, model, tools, worked example, limitations, and the planned controlled comparison.</p><a href="report.html">Read the summary →</a></article>
-      <article class="card"><h3>Surface Code Lab</h3><p>Choose noisy data qubits, watch stabilizers respond, inspect syndrome history, and see the teaching-model decoder.</p><a href="surface-lab.html">Open the lab →</a></article>
+      <article class="card main"><span class="num">1 · 5-minute read</span><h3>Research summary</h3><p>The question, the noise model, a worked example, what is done and what comes next.</p><a href="report.html">Read the summary →</a></article>
+      <article class="card"><span class="num">2 · Interactive</span><h3>Surface Code Lab</h3><p>Add drifting noise to a distance-3 or 5 surface code and watch the stabilizers and decoder respond, round by round.</p><a href="surface-lab.html">Open the lab →</a></article>
+      <article class="card"><span class="num">3 · Tutorial</span><h3>Step-by-step walkthrough</h3><p>Seven short steps, each with a live simulation, from one qubit's phase error to decoding a distance-3 code.</p><a href="walkthrough.html">Start the walkthrough →</a></article>
     </div>
   </section>
 
   <section class="landing-section">
-    <div class="eyebrow">Current status</div>
-    <p><b>Implemented:</b> the noise-to-syndrome model, timing experiments, syndrome-history statistics, and a QuTiP validation.</p>
-    <p><b>Next:</b> compare independent and time-correlated errors in a full multi-round surface-code simulation using the same standard MWPM decoder.</p>
-    <p class="note">The <a href="report.html" style="color:var(--accent)">research summary</a> explains the limitations and planned experiments.</p>
+    <div class="eyebrow">The idea in one line</div>
+    <h2>Noise → phase → error → syndrome → decoder</h2>
+    <div class="pipeline">
+      <div><b>1 · Noise</b>The qubit frequency drifts</div>
+      <div><b>2 · Phase</b>The drift turns the qubit's phase</div>
+      <div><b>3 · Error</b>Sometimes that becomes a Z flip</div>
+      <div><b>4 · Syndrome</b>Checks flag the change</div>
+      <div><b>5 · Decoder</b>Works out the correction</div>
+    </div>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Status</div>
+    <h2>What is done and what comes next</h2>
+    <ul class="status">
+      <li><span class="badge b-impl">Implemented</span><span>Ornstein–Uhlenbeck noise-to-syndrome model, gate-timing experiments and syndrome-history statistics, in the Surface Code Lab (distance 3 and 5) and the walkthrough.</span></li>
+      <li><span class="badge b-val">Validated</span><span>The phase model, checked against a QuTiP simulation of the qubit under the same noise.</span></li>
+      <li><span class="badge b-prog">In progress</span><span>Recovering the phase picked up in each round from the statistics of many shots.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>Full multi-round surface-code circuits in Stim, decoded with PyMatching at distances 3, 5 and 7, comparing independent and time-correlated noise with a standard decoder.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>A correlation-aware decoder that uses the noise correlation time to set its weights.</span></li>
+    </ul>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Technical validation</div>
+    <h2>Supporting pages</h2>
+    <p class="note" style="margin-top:0">These pages check the model behind the main lab. You don't need them to follow the research.</p>
+    <div class="cards two">
+      <article class="card"><span class="num"><span class="badge b-val">Validated</span></span><h3>QuTiP check</h3><p>Solves one qubit under the noise with QuTiP and compares the phase it picks up between checks with the simpler model.</p><a href="qutip.html">Open the QuTiP check →</a></article>
+      <article class="card"><span class="num">Earlier version</span><h3>Single-stabilizer lab</h3><p>The first prototype: one X stabilizer and four data qubits, used to test timing and noise settings before the full lab.</p><a href="lab.html">Open the earlier lab →</a></article>
+    </div>
   </section>
 </main>
 
-<footer>Quantum error-correction research · Damanpreet Singh · <a href="report.html" style="color:var(--accent)">Research summary</a> · <a href="https://github.com/D51ngh/MS-thesis" style="color:var(--accent)">GitHub</a></footer>
+<footer>Daman Singh · <a href="https://d51ngh.github.io" style="color:var(--accent)">d51ngh.github.io</a> · <a href="mailto:dpsingh0996@gmail.com" style="color:var(--accent)">dpsingh0996@gmail.com</a> · <a href="https://github.com/D51ngh/MS-thesis" style="color:var(--accent)">Code on GitHub</a></footer>
 </body>
 </html>
