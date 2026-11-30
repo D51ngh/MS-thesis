@@ -71,7 +71,7 @@
   <div class="glance">
     <div><b>The problem</b>Real qubit noise drifts and lingers, but most decoders assume each round of errors is independent.</div>
     <div><b>The question</b>How much of the noise's memory reaches the error-correction record, and can a decoder use it?</div>
-    <div><b>So far</b>A complete noise-to-syndrome simulation, an interactive Surface Code Lab, and a QuTiP check of the phase model.</div>
+    <div><b>So far</b>A noise-to-syndrome model, an interactive Surface Code Lab, a QuTiP check of the phase model, and a Stim + PyMatching baseline for distances 3, 5 and 7.</div>
   </div>
 </header>
 
@@ -156,7 +156,7 @@
     <tr class="hi"><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τ<sub>c</sub></td><td><span class="badge b-plan">Planned</span></td></tr>
     <tr class="hi"><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights lower the logical error rate</td><td><span class="badge b-plan">Planned</span></td></tr>
   </table>
-  <p>Stages P0 to P4 are built into the interactive tools, including the Surface Code Lab, and the phase model is <span class="badge b-val">Validated</span> against QuTiP. The next steps are <b>P6 and P7</b>: full multi-round surface-code circuits in Stim, decoded with space-time minimum-weight perfect matching (MWPM) in PyMatching at distances 3, 5 and 7. I will run them first with standard decoder weights, then with weights informed by the noise correlation time.</p>
+  <p>Stages P0 to P4 are built into the interactive tools, including the Surface Code Lab, and the phase model is <span class="badge b-val">Validated</span> against QuTiP. A separate Python pipeline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>) already builds multi-round distance-3, 5 and 7 surface-code circuits in Stim and decodes them with space-time minimum-weight perfect matching (MWPM) in PyMatching, with an independent-noise baseline. The next steps are <b>P6 and P7</b>: adding the drifting noise to those circuits, then comparing standard decoder weights with weights informed by the noise correlation time.</p>
 </section>
 
 <section class="chapter" id="limits">
