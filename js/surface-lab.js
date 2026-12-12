@@ -83,8 +83,14 @@
   const ids = {
     tn: 'sl-tn', dur: 'sl-dur', td: 'sl-td', f: 'sl-f', type: 'sl-type', tc: 'sl-tc', corr: 'sl-corr',
     prop: 'sl-prop', hop: 'sl-hop', keep: 'sl-keep', maxh: 'sl-maxh',
-    reset: 'sl-reset', h: 'sl-h', cnot: 'sl-cnot', ro: 'sl-ro', delay: 'sl-delay', T: 'sl-T', speed: 'sl-speed'
+    reset: 'sl-reset', h: 'sl-h', cnot: 'sl-cnot', ro: 'sl-ro', delay: 'sl-delay', T: 'sl-T', speed: 'sl-speed',
+    pm: 'sl-pm', p2: 'sl-p2', p1: 'sl-p1', T2: 'sl-T2', hook: 'sl-hook'
   };
+  // Hardware error rates, entered in percent. Defaults: Google Willow (spec sheet, 2024):
+  // measurement 0.77% (reset is counted inside it), two-qubit gate 0.33%, single-qubit gate 0.035%.
+  // Idle dephasing: T2 in µs (Willow, CPMG: 89 µs; 0 = off). Hook errors: on/off (they use the CNOT error rate).
+  const ERR_KEYS = ['pm', 'p2', 'p1'];
+  const WILLOW = { pm: 0.77, p2: 0.33, p1: 0.035, T2: 89, hook: true };
   const units = { tn: ' ns', dur: ' ns', tc: ' ns', hop: ' ns', reset: ' ns', h: ' ns', cnot: ' ns', ro: ' ns', delay: ' ns', T: ' ns', speed: ' ns/s' };
 
   function P() {
@@ -94,6 +100,10 @@
       prop: v('prop'), hop: +v('hop'), keep: +v('keep'), maxh: +v('maxh'),
       reset: +v('reset'), h: +v('h'), cnot: +v('cnot'), ro: +v('ro'), delay: +v('delay'), Tset: +v('T')
     };
+    ERR_KEYS.forEach(k => { const x = Number(v(k)) / 100; p[k] = isFinite(x) ? Math.min(0.5, Math.max(0, x)) : 0; });
+    { const t2 = Number(v('T2')); p.T2 = isFinite(t2) && t2 > 0 ? t2 : 0; }
+    p.hook = !!v('hook');
+    hwErrors(p);
     p.A = 2 * Math.PI * p.fMHz * 1e-3;            // rad/ns
     p.noDecay = p.td >= 20000;
     let t = 0; const s = {};
@@ -129,6 +139,89 @@
     if (p.type !== 'ou') { p.theta = []; for (const q of p.active) p.theta[q] = integrate(p, q, null, 0); }
     return p;
   }
+  // Hardware errors per round, from the gate and measurement error rates (p.pm, p.p2, p.p1).
+  // Each gate is followed by depolarizing noise. Only the Z-type part matters here, because only
+  // X checks are simulated (they see Z errors):
+  //   CNOT (two-qubit, p2): Z or Y on a given qubit is 8 of the 15 Paulis → 8·p2/15 per qubit.
+  //   H (single-qubit, p1): the 2 of 3 Paulis that flip the ancilla's result → 2·p1/3.
+  // Data qubit q gets an extra Z error with qD[q] = 1 − (1 − 8p2/15)^(CNOTs on q per round, X and Z checks).
+  // X check i reports the wrong value with qM[i] = 1 − (1 − pm)(1 − 2p1/3)²(1 − 8p2/15)^(its CNOTs).
+  //
+  // Idle dephasing: a data qubit is idle for the whole round except its four CNOT layers, tIdle = T − 4·t_CNOT.
+  // Pure dephasing for that time gives a Z error with pI = (1 − e^(−tIdle/T2))/2, added to qD.
+  //
+  // Hook errors: a Z check's ancilla is the target of its four CNOTs (order NW, SW, NE, SE). A Z (or Y) on the
+  // ancilla right after CNOT k (8·p2/15) is copied back onto the data qubits of CNOTs k+1 … 4 (phase kickback).
+  // After CNOT 1 that is three qubits (the same as one, times the Z stabilizer), after CNOT 2 a vertical pair
+  // (NE, SE), after CNOT 3 one qubit. All are placed at the sample time of that round, like the other errors.
+  function hwErrors(p) {
+    const nq = D * D, c2 = 8 * p.p2 / 15, h1 = 2 * p.p1 / 3;
+    p.nCnot = Array(nq).fill(0);
+    L.anc.forEach(a => a.qs.forEach(q => p.nCnot[q]++));
+    p.tIdle = Math.max(0, Math.max(p.Tset, cycleMin(p)) - 4 * p.cnot);
+    p.pI = p.T2 > 0 ? (1 - Math.exp(-p.tIdle / (p.T2 * 1000))) / 2 : 0;
+    p.qD = p.nCnot.map(n => 1 - Math.pow(1 - c2, n) * (1 - p.pI));
+    p.qM = L.X.map(a => 1 - (1 - p.pm) * Math.pow(1 - h1, 2) * Math.pow(1 - c2, a.qs.length));
+    p.pHook = p.hook ? c2 : 0;
+    // Hook faults: for each Z check and k = 1, 2, 3, the data qubits hit.
+    p.hooks = [];
+    if (p.pHook > 0) L.Z.forEach(a => { for (let k = 0; k < 3; k++) { const qs = a.steps.slice(k + 1).filter(q => q >= 0); if (qs.length) p.hooks.push({ z: a.name, k: k + 1, qs }); } });
+    p.anyD = p.qD.some(x => x > 0) || p.hooks.length > 0;
+    p.st = p.pm > 0 || p.p2 > 0 || p.p1 > 0;      // space-time decoding needed once readouts can be wrong
+    if (p.st || p.anyD) decoderWeights(p);
+  }
+  // Shortest cycle that fits the operations (same sum as in P()).
+  const cycleMin = p => p.reset + 2 * p.h + 4 * p.cnot + p.ro;
+
+  // Edge weights for the space-time decoder: w = ln((1 − P)/P) for the chance P of the error the edge stands for,
+  // scaled by 100 and rounded so the matching is exact. A data-qubit edge uses that qubit's gate-error chance qD[q];
+  // a time edge (a wrong readout) uses the mean wrong-readout chance. P is at least 0.1%, because the drift
+  // adds data errors that the decoder is not told about.
+  const wOf = P => { const x = Math.min(0.5, Math.max(1e-3, P)); return Math.max(1, Math.round(100 * Math.log((1 - x) / x))); };
+  function decoderWeights(p) {
+    const nx = L.X.length, B = L.B, nq = D * D;
+    p.wq = p.qD.map(wOf);
+    p.wT = wOf(p.qM.reduce((a, b) => a + b, 0) / nx);
+    p.wH = wOf(p.pHook);
+    // Decoding graph: one edge per data qubit, plus one per hook fault whose X syndrome differs from the
+    // single-qubit edges (a hook pair is an edge between the checks it flips). Edge = [to, weight, qs].
+    const adj = Array.from({ length: nx + 1 }, () => []);
+    const addEdge = (a, b, w, qs) => { adj[a].push([b, w, qs]); adj[b].push([a, w, qs]); };
+    for (let q = 0; q < nq; q++) {
+      const xs = L.xOf[q], b = xs.length === 2 ? xs[1] : B;
+      if (!xs.length) continue;
+      addEdge(xs[0], b, p.wq[q], [q]);
+    }
+    p.hookEdges = [];
+    for (const hk of p.hooks) {
+      const odd = [];
+      for (let i = 0; i < nx; i++) { let par = 0; for (const q of L.X[i].qs) if (hk.qs.includes(q)) par ^= 1; if (par) odd.push(i); }
+      hk.ends = null;
+      if (odd.length === 0 || odd.length > 2) continue;
+      const a = odd[0], b = odd.length === 2 ? odd[1] : B;
+      hk.ends = [a, b];                         // the detections this hook makes: two checks, or one check + boundary
+      addEdge(a, b, p.wH, hk.qs); p.hookEdges.push({ a, b, qs: hk.qs });
+    }
+    p.Dw = []; p.Pw = [];
+    for (let s0 = 0; s0 < nx; s0++) {
+      const dd = Array(nx + 1).fill(Infinity), par = Array(nx + 1).fill(null), done = Array(nx + 1).fill(false);
+      dd[s0] = 0;
+      for (;;) {
+        let u = -1; for (let v = 0; v <= nx; v++) if (!done[v] && dd[v] < Infinity && (u < 0 || dd[v] < dd[u])) u = v;
+        if (u < 0) break;
+        done[u] = true; if (u === B) continue;               // paths never pass through the boundary
+        for (const [v, w, qs] of adj[u]) if (dd[u] + w < dd[v]) { dd[v] = dd[u] + w; par[v] = [u, qs]; }
+      }
+      p.Dw[s0] = dd; p.Pw[s0] = [];
+      for (let t = 0; t <= nx; t++) {
+        const nodes = [t], via = [], corr = new Uint8Array(nq); let v = t;
+        while (v !== s0 && par[v]) { via.unshift(par[v][1][0]); for (const q of par[v][1]) corr[q] ^= 1; v = par[v][0]; nodes.unshift(v); }
+        const qs = []; for (let q = 0; q < nq; q++) if (corr[q]) qs.push(q);
+        p.Pw[s0][t] = { nodes, qs, via };
+      }
+    }
+  }
+
   // Cumulative phase of qubit q. xi: fluctuation array (null = steady), off: index of ξ for t = 0.
   function integrate(p, q, xi, off) {
     const { t0, t1, e } = p.win[q], th = new Float64Array(p.N + 1);
@@ -215,6 +308,69 @@
     return { pairs, corr };
   }
 
+  // ---------------- space-time MWPM (used when readouts can be wrong) ----------------
+  // Detection events are nodes (check i, layer t). Layers 0 … r are the measured rounds; layer r + 1 is the
+  // final readout of the data qubits, which closes the history (it compares the true parity with the last
+  // measured one, so it fires exactly where round r's readout was wrong). Edge weights are uniform:
+  // one step per data qubit between two checks, one step per round on the same check (a measurement
+  // error), and dist(i, boundary) to the left/right boundary. Two events can also both go to the boundary.
+  // Weights are log-likelihoods of the hardware errors (decoderWeights): p.wq per data qubit, p.wT per round.
+  // Exact minimum-weight perfect matching (SLMATCH). Returns the pairs and the Z correction.
+  function decodeST(evs, p) {
+    const nq = D * D, k = evs.length, corr = new Uint8Array(nq), pairs = [], tl = [];
+    if (!k) return { pairs, corr, tl };
+    const B = L.B, dB = e => p.Dw[e[0]][B];
+    const dST = (a, b) => p.Dw[a[0]][b[0]] + p.wT * Math.abs(a[1] - b[1]);
+    const n = k + (k & 1), c = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let a = 0; a < k; a++) for (let b = a + 1; b < k; b++) c[a][b] = c[b][a] = Math.min(dST(evs[a], evs[b]), dB(evs[a]) + dB(evs[b]));
+    if (k & 1) for (let a = 0; a < k; a++) c[a][k] = c[k][a] = dB(evs[a]);
+    const mate = SLMATCH.minCostPerfectMatching(n, c);
+    const toB = e => { const P = p.Pw[e[0]][B]; pairs.push({ a: e[0], b: B, ta: e[1], tb: e[1], nodes: P.nodes, qs: P.qs, via: P.via }); for (const q of P.qs) corr[q] ^= 1; };
+    for (let a = 0; a < k; a++) {
+      const b = mate[a];
+      if (b < a && b !== -1) continue;
+      if (b === k) { toB(evs[a]); continue; }
+      const ea = evs[a], eb = evs[b];
+      if (dST(ea, eb) <= dB(ea) + dB(eb)) {
+        if (ea[0] === eb[0]) { tl.push({ i: ea[0], t1: Math.min(ea[1], eb[1]), t2: Math.max(ea[1], eb[1]) }); continue; }
+        const P = p.Pw[ea[0]][eb[0]];
+        pairs.push({ a: ea[0], b: eb[0], ta: ea[1], tb: eb[1], nodes: P.nodes, qs: P.qs, via: P.via });
+        for (const q of P.qs) corr[q] ^= 1;
+      } else { toB(ea); toB(eb); }
+    }
+    return { pairs, corr, tl };
+  }
+
+  // ---------------- did the decoder spot the hidden errors? ----------------
+  // The simulation knows every hidden error, so the final space-time decode can be checked against it.
+  //  Wrong readout of check i in round r: its detections are (i, r) and (i, r + 1). The decoder read it right
+  //  if it paired exactly those two in time (a bad readout). A time pair the decoder made with no wrong readout
+  //  behind it is a false alarm.
+  //  Hook fault in round r: it flips the checks in hk.ends (two checks, or one check + boundary). The decoder
+  //  spotted it if it paired exactly those detections in round r.
+  // A miss is not always a logical error: the decoder may pick a different but equivalent correction.
+  function compareTruth(m, merr, hookHits, p) {
+    const nx = L.X.length, flag = Array.from({ length: NR }, () => new Uint8Array(nx));
+    let mTP = 0, mMiss = 0, mFA = 0, mOther = 0, hN = 0, hTP = 0;
+    for (const x of m.tl) {
+      if (x.t2 === x.t1 + 1 && x.t1 < NR) {
+        flag[x.t1][x.i] = 1;
+        if (merr[x.t1][x.i]) mTP++; else mFA++;
+      } else mOther++;                           // paired over several rounds
+    }
+    for (let r = 0; r < NR; r++) for (let i = 0; i < nx; i++) if (merr[r][i] && !flag[r][i]) mMiss++;
+    const hookFound = [];
+    for (const h of hookHits) {
+      const hk = p.hooks[h.j]; if (!hk.ends) continue;
+      hN++;
+      const [a, b] = hk.ends;
+      const ok = m.pairs.some(x => x.ta === h.r && x.tb === h.r && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+      if (ok) hTP++;
+      hookFound.push({ r: h.r, j: h.j, ok });
+    }
+    return { mTP, mMiss, mFA, mOther, hN, hTP, flag, hookFound, missed: mMiss + (hN - hTP) > 0 };
+  }
+
   // Phase only matters at the sample times, so each qubit's cumulative phase Θ(t) is computed once
   // and every round is handled as an event:
   //   Δθ_r = Θ(sample_r) − Θ(sample_{r−1}) → Z error with P = sin²(Δθ_r/2) at readout → X syndromes.
@@ -233,44 +389,72 @@
     }
     for (const q of act) if (!thS[q]) { thS[q] = new Float64Array(NR); for (let r = 0; r < NR; r++) thS[q][r] = theta[q][r * T + p.sTc[q]]; }
     const base = new Uint8Array(nq), prevS = new Float64Array(nq);
-    const s = [], d = [], flips = [], phases = [], sampled = [], dec = [], logical = [], corrTot = new Uint8Array(nq);
-    let first = null, prev = new Uint8Array(nx);
+    const s = [], d = [], flips = [], gflips = [], merr = [], phases = [], sampled = [], dec = [], logical = [], corrTot = new Uint8Array(nq);
+    const evs = [];                                 // space-time detection events [check, round] so far
+    let first = null, prev = new Uint8Array(nx), nM = 0, nG = 0, nH = 0, nDr = 0, nGt = 0, nId = 0, nHq = 0;
+    const hookHits = [];                            // hidden: hook faults that fired, {round, hook index}
+    let check = null;                               // truth vs decoder, from the final space-time decode
     for (let r = 0; r < NR; r++) {
-      const f = new Uint8Array(nq), ph = new Float32Array(nq), at = new Float64Array(nq);
+      const f = new Uint8Array(nq), g = new Uint8Array(nq), ph = new Float32Array(nq), at = new Float64Array(nq);
       for (const q of act) {
         const th = thS[q][r], dth = th - prevS[q];
         at[q] = th; ph[q] = dth; prevS[q] = th;
-        if (dth && Math.random() < SIM.pFlip(dth)) f[q] = 1;
+        if (dth && Math.random() < SIM.pFlip(dth)) { f[q] = 1; nDr++; }
       }
-      const bits = new Uint8Array(nx), dd = new Uint8Array(nx), any = [];
+      // Hardware Z errors on any data qubit (not only the noisy ones), lumped at its sample time:
+      // gate errors and idle dephasing (qD), then hook errors from the Z-check ancillas.
+      if (p.anyD) {
+        // One draw per qubit; the part below pI is counted as idle dephasing, the rest as gate error (for the error budget).
+        for (let q = 0; q < nq; q++) { const u = Math.random(); if (p.qD[q] && u < p.qD[q]) { g[q] ^= 1; if (u < p.pI) nId++; else nGt++; } }
+        p.hooks.forEach((hk, j) => { if (Math.random() < p.pHook) { nH++; nHq += hk.qs.length; hookHits.push({ r, j }); for (const q of hk.qs) g[q] ^= 1; } });
+        for (let q = 0; q < nq; q++) if (g[q]) { f[q] ^= 1; nG++; }
+      }
+      const bits = new Uint8Array(nx), dd = new Uint8Array(nx), me = new Uint8Array(nx), any = [];
       for (let i = 0; i < nx; i++) {
         let par = 0; for (const q of XA[i].qs) par ^= base[q] ^ f[q];
-        bits[i] = par; dd[i] = par ^ prev[i]; if (dd[i]) any.push(i);
+        // Readout error (measurement/reset, H and CNOT errors on the ancilla): the reported value is wrong.
+        if (p.st && Math.random() < p.qM[i]) { me[i] = 1; nM++; }
+        bits[i] = par ^ me[i]; dd[i] = bits[i] ^ prev[i];
+        if (dd[i]) { any.push(i); evs.push([i, r]); }
       }
-      for (const q of act) base[q] ^= f[q];
-      s.push(bits); d.push(dd); flips.push(f); phases.push(ph); sampled.push(at); prev = bits;
-      if (any.length && !first) first = { r: r + 1, t: r * T + S.res, a: any };
-      // MWPM on this round's detection events; the correction is tracked in software (Pauli frame).
-      const m = decodeRound(dd), cq = [];
-      for (let q = 0; q < nq; q++) if (m.corr[q]) { corrTot[q] ^= 1; cq.push(q); }
+      for (let q = 0; q < nq; q++) base[q] ^= f[q];
+      s.push(bits); d.push(dd); flips.push(f); gflips.push(g); merr.push(me); phases.push(ph); sampled.push(at); prev = bits;
+      // Latency counts detections that arrive after the noise starts (earlier ones are false alarms).
+      if (any.length && !first && r * T + S.res >= p.tn) first = { r: r + 1, t: r * T + S.res, a: any };
+      let m, cq = [];
+      if (!p.st) {
+        // No readout errors: every Z error shows up in its own round, so MWPM round by round is exact.
+        m = decodeRound(dd);
+        for (let q = 0; q < nq; q++) if (m.corr[q]) { corrTot[q] ^= 1; cq.push(q); }
+      } else {
+        // Space-time MWPM of everything so far, closed by a final readout after this round.
+        // Round r's frame is that decoder's answer if the experiment stopped here.
+        const closing = [];
+        for (let i = 0; i < nx; i++) if (me[i]) closing.push([i, r + 1]);
+        m = decodeST(evs.concat(closing), p);
+        for (let q = 0; q < nq; q++) if (m.corr[q] !== corrTot[q]) { corrTot[q] = m.corr[q]; cq.push(q); }
+      }
+      if (p.st && r === NR - 1) check = compareTruth(m, merr, hookHits, p);
       let lg = 0; for (const q of L.logQ) lg ^= base[q] ^ corrTot[q];
-      dec.push({ pairs: record ? m.pairs : null, cq }); logical.push(lg);
+      const shownPairs = record ? (p.st ? m.pairs.filter(x => Math.max(x.ta, x.tb) >= r) : m.pairs) : null;
+      dec.push({ pairs: shownPairs, cq, tl: record && p.st ? m.tl.filter(x => x.t2 >= r) : null }); logical.push(lg);
     }
     let ang = null, dw = null;
     if (record) {
       // Per-ns picture for the animation: angle = (Z errors so far)·π + phase since the last reset.
       ang = new Float32Array(nq * N); dw = new Float32Array(nq * N);
-      for (const q of act) {
+      for (let q = 0; q < nq; q++) {
         const th = theta[q]; let b = 0, ref = 0, r = 0;
+        if (!th && !flips.some(f => f[q])) continue;          // quiet qubit: stays at 0
         for (let t = 0; t < N; t++) {
           // Readout of round r is applied after ns r·T + meas − 1.
           while (r < NR && t >= r * T + S.meas) { b ^= flips[r][q]; ref = sampled[r][q]; r++; }
-          ang[q * N + t] = b * Math.PI + th[t + 1] - ref;
-          dw[q * N + t] = th[t + 1] - th[t];
+          ang[q * N + t] = b * Math.PI + (th ? th[t + 1] - ref : 0);
+          dw[q * N + t] = th ? th[t + 1] - th[t] : 0;
         }
       }
     }
-    return { s, d, flips, phases, first, ang, dw, dec, logical, fail: logical[NR - 1] };
+    return { s, d, flips, gflips, merr, nM, nG, nH, src: [nDr, nGt, nId, nHq], hookHits, check, phases, first, ang, dw, dec, logical, fail: logical[NR - 1] };
   }
 
   // ---------------- state & drawing ----------------
@@ -309,9 +493,10 @@
     if (o.match) o.match.forEach(m => {
       const pts = [];
       m.nodes.forEach((nd, k) => {
-        if (k > 0) pts.push(G.pos(m.qs[k - 1]));
+        const hop = (m.via || m.qs)[k - 1];
+        if (k > 0) pts.push(G.pos(hop));
         if (nd !== L.B) pts.push(G.center(L.X[nd]));
-        else { const [x, y] = G.pos(m.qs[k - 1]); pts.push([x + (m.qs[k - 1] % D === 0 ? -1 : 1) * G.S * 0.5, y]); }
+        else { const [x, y] = G.pos(hop); pts.push([x + (hop % D === 0 ? -1 : 1) * G.S * 0.5, y]); }
       });
       h += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--teal)" stroke-width="${D === 3 ? 5 : 4}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 9" opacity="0.95"/>`;
       if (m.b === L.B) { const e = pts[pts.length - 1]; h += T_(e[0], e[1] - 8, 'boundary', { s: 9.5, c: 'var(--teal)', w: 600 }); }
@@ -324,6 +509,7 @@
       h += `<rect x="${cx - rr}" y="${cy - rr}" width="${2 * rr}" height="${2 * rr}" rx="4" fill="${fired ? 'var(--coral)' : 'var(--surface)'}" stroke="${fired ? 'var(--coral-dark)' : col}" stroke-width="${fired ? 2.5 : 1.5}"/>`;
       h += T_(cx, cy + 4, a.name, { s: D === 3 ? 11 : 9, w: 600, c: fired ? 'var(--surface)' : col });
       if (o.ancText && xi >= 0) { const s = o.ancText(xi); if (s) h += T_(cx, cy + rr + 12, s, { s: 10, c: 'var(--text2)', w: 600 }); }
+      if (o.mflag && xi >= 0 && o.mflag.has(xi)) h += T_(cx, cy - rr - 5, 'bad readout', { s: D === 3 ? 10 : 8.5, c: 'var(--teal)', w: 700 });
     });
     // Data qubits.
     for (let q = 0; q < D * D; q++) {
@@ -357,7 +543,8 @@
     const fired = xi => shown >= 0 && shown < cur.d.length && cur.d[shown][xi] === 1;
     // The decoder acts when a round's result arrives; show that round's matching until the next one.
     const dr = shown >= 0 && shown < cur.dec.length ? cur.dec[shown] : null;
-    const { h, W, H } = latticeSVG({ mode: 'live', ti, step: step >= 0 ? step : null, fired, match: dr ? dr.pairs : null, corr: dr ? new Set(dr.cq) : null, footer: `round ${Math.min(r + 1, NR)} of ${NR} · t = ${ti} ns · ${phaseText(tc)}` });
+    const mflag = dr && dr.tl ? new Set(dr.tl.map(x => x.i)) : null;
+    const { h, W, H } = latticeSVG({ mode: 'live', ti, step: step >= 0 ? step : null, fired, match: dr ? dr.pairs : null, corr: dr ? new Set(dr.cq) : null, mflag, footer: `round ${Math.min(r + 1, NR)} of ${NR} · t = ${ti} ns · ${phaseText(tc)}` });
     const svg = $('sl-lattice'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = h;
     svg.querySelectorAll('g.dq').forEach(g => g.onclick = () => toggle(+g.dataset.q));
 
@@ -376,10 +563,22 @@
     $('sl-scrub').max = p.N - 1; $('sl-scrub').value = ti;
   }
 
+  // Rows that put the decoder's reading next to the hidden truth: its bad-readout calls (✓ = there really was one,
+  // ✗ = false alarm) and the hidden hook faults (✓ = the decoder paired that hook's detections).
+  function truthRows(rec, fs, dash) {
+    const c = rec.check, nx = L.X.length;
+    const dec = r => { const out = []; for (let i = 0; i < nx; i++) if (c.flag[r][i]) out.push(`${L.X[i].name} ${rec.merr[r][i] ? '<span style="color:var(--teal)">✓</span>' : '<span style="color:var(--coral-dark)">✗</span>'}`); return out.join(' ') || dash; };
+    const hk = r => c.hookFound.filter(h => h.r === r).map(h => { const H = p.hooks[h.j]; return `${H.z} after C${H.k} ${h.ok ? '<span style="color:var(--teal)">✓</span>' : '<span style="color:var(--coral-dark)">✗</span>'}`; }).join(' ') || dash;
+    let h = `<tr><td style="color:var(--teal)">Decoder: bad readout</td>${rec.merr.map((_, r) => `<td style="font-size:${fs}px">${dec(r)}</td>`).join('')}</tr>`;
+    if (rec.hookHits && rec.hookHits.length) h += `<tr><td>Hook faults <span class="note">(hidden)</span></td>${rec.merr.map((_, r) => `<td style="font-size:${fs}px">${hk(r)}</td>`).join('')}</tr>`;
+    return h;
+  }
   function drawDetGrid() {
     const nx = L.X.length;
     let rows = '';
     for (let i = 0; i < nx; i++) rows += `<tr><td>${L.X[i].name} <span class="note">(${L.X[i].qs.map(q => 'D' + (q + 1)).join(' ')})</span></td>${cur.d.map(dd => dd[i] ? '<td class="hit">●</td>' : '<td>·</td>').join('')}</tr>`;
+    if (p.st) rows += `<tr><td>Wrong readouts <span class="note">(hidden)</span></td>${cur.merr.map(me => `<td style="font-size:11px">${[...me].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '·'}</td>`).join('')}</tr>`;
+    if (p.st && cur.check) rows += truthRows(cur, 11, '·');
     rows += `<tr><td style="color:var(--teal)"><b>MWPM fix (Z on)</b></td>${cur.dec.map(dr => `<td style="font-size:11px;color:var(--teal)">${dr.cq.map(q => 'D' + (q + 1)).join(' ') || '·'}</td>`).join('')}</tr>`;
     rows += `<tr><td><b>Logical qubit</b></td>${cur.logical.map(l => l ? '<td class="hit">✗</td>' : '<td style="color:var(--teal)">✓</td>').join('')}</tr>`;
     $('sl-detgrid').innerHTML = `<div class="tw"><table class="simple det" style="font-size:12.5px"><tr><th>Detections this shot</th>${cur.d.map((_, r) => `<th>R${r + 1}</th>`).join('')}</tr>${rows}</table></div>`;
@@ -415,6 +614,11 @@
           h += `<circle cx="${x}" cy="${r.y}" r="${D === 3 ? 6 : 5}" fill="var(--coral)" stroke="var(--surface)" stroke-width="1.5"/>`;
           h += T_(x + 9, r.y + 4, cur.s[k][r.i] ? '−1' : '+1', { a: 'start', s: 9.5, w: 600, c: 'var(--coral-dark)' });
         }
+        // Hidden: rounds where this check's readout was wrong.
+        if (cur.merr) for (let k = 0; k < NR; k++) if (cur.merr[k][r.i]) {
+          const x = X(Math.min(p.N - 1, k * p.T + p.s.meas));
+          h += T_(x - 4, r.y + 4, 'bad readout', { a: 'end', s: 9, w: 700, c: 'var(--purple)' });
+        }
       } else h += T_((Lx + Rr) / 2, r.y + 4, 'Z stabilizer: never fires here (the noise is phase only, no bit flips)', { s: 10, c: 'var(--text2)' });
     });
     for (let r = 0; r <= NR; r++) h += `<line x1="${X(r * p.T)}" y1="24" x2="${X(r * p.T)}" y2="${bottom}" stroke="var(--border)"/>`;
@@ -438,7 +642,7 @@
       cur.phases.forEach((ph, r) => {
         const v = ph[q] * 180 / Math.PI, fl = cur.flips[r] && cur.flips[r][q];
         if (Math.abs(v) >= 1 && D === 3) h += T_(X(r * p.T + sTc[q]) + 2, y - 7, (v > 0 ? '+' : '−') + Math.abs(v).toFixed(0) + '°', { s: 9, a: 'start', c: fl ? 'var(--coral-dark)' : 'var(--text2)', w: fl ? 700 : 400 });
-        if (fl) h += T_(X(r * p.T + p.s.meas), y + (D === 3 ? 14 : 9), 'flip', { s: D === 3 ? 10 : 8.5, c: 'var(--coral-dark)', w: 700 });
+        if (fl) h += T_(X(r * p.T + p.s.meas), y + (D === 3 ? 14 : 9), cur.gflips && cur.gflips[r][q] ? 'hw' : 'flip', { s: D === 3 ? 10 : 8.5, c: 'var(--coral-dark)', w: 700 });
       });
     }
     h += `<line x1="${X(p.tn)}" y1="24" x2="${X(p.tn)}" y2="${bottom}" stroke="var(--coral)" stroke-dasharray="4 4"/>` + T_(X(p.tn), bottom + 14, 'noise starts', { s: 11, c: 'var(--coral-dark)' });
@@ -451,8 +655,12 @@
     const n = sel.filter(Boolean).length, names = sel.map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean);
     const who = n === 0 ? 'no qubit' : n === D * D ? `all ${n} data qubits` : names.join(', ');
     const spread = p.prop && p.active.length > n ? `; spreads to ${p.active.length - n} more (${p.hop} ns, ${Math.round(p.keep * 100)}% per hop, ≤ ${p.maxh} hops)` : '';
-    return `<b>Noise:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.`;
+    const idle = p.T2 > 0 ? `idle T2 = ${p.T2} µs over ${p.tIdle} ns (${pct(p.pI)})` : 'no idle dephasing';
+    const hk = p.hooks.length ? `hook errors ${pct(p.pHook)} per Z-check step` : 'no hook errors';
+    const hw = p.st || p.anyD ? `<br><b>Hardware errors:</b> readout ${pct(p.pm)}, CNOT ${pct(p.p2)}, H ${pct(p.p1)}, ${idle}, ${hk} → per round: data Z error up to ${pct(Math.max(...p.qD))}, wrong check result up to ${pct(Math.max(...p.qM))}. ${p.st ? 'Space-time MWPM.' : 'MWPM per round.'}` : '<br><b>Hardware errors:</b> none (perfect gates, readout and idle).';
+    return `<b>Noise:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.${hw}`;
   }
+  const pct = x => (100 * x).toFixed(x < 0.001 ? 3 : 2) + '%';
   function summary() {
     const parts = [noiseText()];
     if (cur.first && cur.first.t <= t + 1) parts.push(`<b>This shot:</b> first detection in round ${cur.first.r} by ${cur.first.a.map(i => L.X[i].name).join(', ')}, result at ${cur.first.t} ns. <b>Latency: ${cur.first.t - p.tn} ns.</b>`);
@@ -461,7 +669,9 @@
     const shown = Math.min(NR - 1, Math.floor((Math.floor(t) - p.s.res) / p.T));
     if (shown >= 0) {
       const dr = cur.dec[shown], nm = i => i === L.B ? 'boundary' : L.X[i].name;
-      const what = dr.pairs.length ? dr.pairs.map(m => `${nm(m.a)}–${nm(m.b)}`).join(', ') + ` → fix Z on ${dr.cq.map(q => 'D' + (q + 1)).join(', ') || '(cancels)'}` : 'nothing to match';
+      const lbl = m => p.st ? `${nm(m.a)}(R${m.ta + 1})–${m.b === L.B ? 'boundary' : nm(m.b) + `(R${m.tb + 1})`}` : `${nm(m.a)}–${nm(m.b)}`;
+      const tlText = dr.tl && dr.tl.length ? `${dr.pairs.length ? '; ' : ''}paired in time (taken as a bad readout): ${dr.tl.map(x => `${L.X[x.i].name} R${x.t1 + 1}–${x.t2 === shown + 1 ? 'final' : 'R' + (x.t2 + 1)}`).join(', ')}` : '';
+      const what = dr.pairs.length || tlText ? dr.pairs.map(lbl).join(', ') + tlText + ` → ${dr.cq.length ? (p.st ? 'Z fix changes on ' : 'fix Z on ') + dr.cq.map(q => 'D' + (q + 1)).join(', ') : (p.st ? 'Z fix unchanged' : 'fix Z on (cancels)')}` : 'nothing to match';
       const lg = cur.logical[shown];
       parts.push(`<b>MWPM, round ${shown + 1}:</b> ${what}. <b>Logical qubit: ${lg ? '<span style="color:var(--coral-dark)">FLIPPED (logical error)</span>' : '<span style="color:var(--teal)">OK</span>'}</b>`);
     }
@@ -475,19 +685,31 @@
   function computeStats(SHOTS, keepRecs, onProgress, onDone) {
     const id = ++runId, nx = L.X.length, nq = D * D, recs = [];
     const lat = [], byRound = Array(NR).fill(0), evRound = Array(NR).fill(0), ancAny = Array(nx).fill(0), ancEv = Array(nx).fill(0), zRate = Array(nq).fill(0);
-    let det = 0, done = 0, fails = 0, zShots = 0;
+    let det = 0, done = 0, fails = 0, zShots = 0, mTot = 0, gTot = 0, hTot = 0;
+    const ck = { mTP: 0, mMiss: 0, mFA: 0, mOther: 0, hN: 0, hTP: 0, shotsMiss: 0, failMiss: 0, shotsClean: 0, failClean: 0 };
     const logR = Array(NR).fill(0);
+    // For the Results tab: detections per (round, check), pair coincidences of detectors (for p_ij),
+    // and Z errors by source: drift, gate, idle, hook.
+    const K = NR * nx, detRC = new Float64Array(K), pair = new Float64Array(K * K), src = [0, 0, 0, 0];
     const chunk = () => {
       if (id !== runId) return;
       const end = Math.min(SHOTS, done + 100);
       for (; done < end; done++) {
         const o = shot(p, false);
         const seen = new Uint8Array(nx);
-        o.d.forEach((dd, r) => { let n = 0; for (let i = 0; i < nx; i++) if (dd[i]) { n++; ancEv[i]++; seen[i] = 1; } if (n) byRound[r]++; evRound[r] += n; });
+        const evk = [];
+        o.d.forEach((dd, r) => { let n = 0; for (let i = 0; i < nx; i++) if (dd[i]) { n++; ancEv[i]++; seen[i] = 1; evk.push(r * nx + i); } if (n) byRound[r]++; evRound[r] += n; });
+        for (let a = 0; a < evk.length; a++) { detRC[evk[a]]++; for (let b = a + 1; b < evk.length; b++) pair[evk[a] * K + evk[b]]++; }
+        for (let k = 0; k < 4; k++) src[k] += o.src[k];
         seen.forEach((v, i) => ancAny[i] += v);
         o.flips.forEach(f => { for (let q = 0; q < nq; q++) zRate[q] += f[q]; });
         if (o.first) { det++; lat.push(o.first.t - p.tn); }
         if (o.fail) fails++;
+        mTot += o.nM; gTot += o.nG; hTot += o.nH;
+        if (o.check) {
+          ['mTP', 'mMiss', 'mFA', 'mOther', 'hN', 'hTP'].forEach(k => ck[k] += o.check[k]);
+          if (o.check.missed) { ck.shotsMiss++; ck.failMiss += o.fail; } else { ck.shotsClean++; ck.failClean += o.fail; }
+        }
         o.logical.forEach((l, r) => logR[r] += l);
         if (o.flips.some(f => f.some(v => v))) zShots++;
         if (keepRecs) recs.push(o);
@@ -500,10 +722,20 @@
         shots: SHOTS, d: D, rounds: NR, det, fails, zShots,
         latMean: lat.length ? lat.reduce((a, b) => a + b, 0) / lat.length : null, latMed: lat.length ? lat[Math.floor(lat.length / 2)] : null,
         latHistPerCycle: hist, byRound, evRound, logR, ancAny, ancEv, zRate,
-        totalEv: ancEv.reduce((a, b) => a + b, 0), totalZ: zRate.reduce((a, b) => a + b, 0)
+        totalEv: ancEv.reduce((a, b) => a + b, 0), totalZ: zRate.reduce((a, b) => a + b, 0),
+        mTot, gTot, hTot, check: p.st ? ck : null,
+        detRC: Array.from(detRC), pairs: sparsePairs(pair, K), src: { drift: src[0], gate: src[1], idle: src[2], hook: src[3] },
+        timing: { T: p.T, res: p.s.res, tn: p.tn, dur: p.dur, td: p.td, noDecay: p.noDecay, type: p.type, tc: p.tc, fMHz: p.fMHz, corr: p.corr, nNoisy: p.active.length },
+        hw: { pm: p.pm, p2: p.p2, p1: p.p1, T2_us: p.T2, hook: p.hook, pIdle: p.pI, decoder: p.st ? 'space-time' : 'per-round' }
       }, recs);
     };
     chunk();
+  }
+  // Pair counts as [k1, k2, count] for k1 < k2 (only the pairs that occurred), to keep results small.
+  function sparsePairs(pair, K) {
+    const out = [];
+    for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) { const c = pair[a * K + b]; if (c) out.push([a, b, c]); }
+    return out;
   }
   function runStats(SHOTS) {
     computeStats(SHOTS, true, done => { $('sl-stats').innerHTML = `<p class="note">Running… ${done.toLocaleString()} / ${SHOTS.toLocaleString()} shots</p>`; }, (sum, recs) => {
@@ -514,8 +746,9 @@
       renderShot();
     });
   }
-  // Draw a summary. banner: optional HTML shown above it.
+  // Draw a summary of a run. banner: optional HTML shown above it.
   function renderStats(S, banner) {
+    setTimeout(() => document.dispatchEvent(new CustomEvent('slab:stats', { detail: { S, inputs: getInputs(), from: 'browser' } })), 0);
     const SHOTS = S.shots, nx = L.X.length, { det, fails, zShots, byRound, evRound, logR, ancAny, ancEv, zRate, totalEv, totalZ } = S;
     const mean = S.latMean, med = S.latMed;
     {
@@ -532,11 +765,13 @@
         <div class="stat"><span>Mean latency</span><b>${det ? Math.round(mean) + ' ns' : '—'}</b></div>
         <div class="stat"><span>Median latency</span><b>${det ? Math.round(med) + ' ns' : '—'}</b></div>
         <div class="stat"><span>Detection events / shot</span><b>${(totalEv / SHOTS).toFixed(2)}</b></div>
-        <div class="stat"><span>Z errors / shot (hidden)</span><b>${(totalZ / SHOTS).toFixed(2)}</b></div></div>
+        <div class="stat"><span>Z errors / shot (hidden)</span><b>${(totalZ / SHOTS).toFixed(2)}</b>${S.gTot ? `<span>${(S.gTot / SHOTS).toFixed(2)} of them from hardware (gates, idle${S.hTot ? `, ${(S.hTot / SHOTS).toFixed(3)} hooks` : ''})</span>` : ''}</div>
+        ${S.mTot !== undefined && S.hw && S.hw.decoder === 'space-time' ? `<div class="stat"><span>Wrong readouts / shot (hidden)</span><b>${(S.mTot / SHOTS).toFixed(2)}</b></div>` : ''}</div>
         <div class="stats">
         <div class="stat" style="background:var(--teal-bg)"><span>Shots with ≥ 1 Z error (physical)</span><b>${(100 * zShots / SHOTS).toFixed(1)}%</b></div>
         <div class="stat" style="background:var(--teal-bg)"><span>Logical error rate after MWPM (8 rounds)</span><b style="color:${fails ? 'var(--coral-dark)' : 'var(--teal)'}">${(100 * fails / SHOTS).toFixed(2)}%</b></div>
         <div class="stat" style="background:var(--teal-bg)"><span>Errors fixed by MWPM</span><b>${zShots ? (100 * (zShots - fails) / zShots).toFixed(1) + '%' : '—'}</b><span>of shots that had a Z error</span></div></div>
+        ${checkBox(S)}
         <div class="two"><div class="heat"><svg viewBox="0 0 ${heat.W} ${heat.H}">${heat.h}</svg></div>
         <div class="tw"><table class="simple"><tr><th>X check</th><th>Data qubits</th><th>P(fires ≥ 1)</th><th>Events / shot</th></tr>
           ${L.X.map((a, i) => `<tr><td>${a.name}</td><td>${a.qs.map(q => 'D' + (q + 1)).join(' ')}</td><td>${(100 * ancAny[i] / SHOTS).toFixed(1)}%</td><td>${(ancEv[i] / SHOTS).toFixed(3)}</td></tr>`).join('')}</table></div></div>
@@ -544,10 +779,29 @@
           <tr><td>Shots with a detection</td>${byRound.map(k => `<td>${(100 * k / SHOTS).toFixed(1)}%</td>`).join('')}</tr>
           <tr><td>Mean events</td>${evRound.map(k => `<td>${(k / SHOTS).toFixed(2)}</td>`).join('')}</tr>
           <tr><td>Logical qubit flipped (after MWPM)</td>${logR.map(k => `<td>${(100 * k / SHOTS).toFixed(2)}%</td>`).join('')}</tr></table></div>
-        <p class="note">${SHOTS.toLocaleString()} shots × ${NR} rounds × ${nx} X checks = ${(SHOTS * NR * nx).toLocaleString()} syndrome bits. Latency: noise onset to arrival of the first detection result from any X check. Statistical uncertainty ≈ ±${(100 / Math.sqrt(SHOTS)).toFixed(SHOTS > 1e5 ? 3 : 1)}%.</p>`;
+        <p class="note">${SHOTS.toLocaleString()} shots × ${NR} rounds × ${nx} X checks = ${(SHOTS * NR * nx).toLocaleString()} syndrome bits. Latency: noise onset to arrival of the first detection result from any X check. Logical error rate: ${fails.toLocaleString()} failures, standard error ±${(100 * Math.sqrt(Math.max(fails, 1) * (1 - fails / SHOTS)) / SHOTS).toFixed(fails / SHOTS < 0.01 ? 3 : 2)}% (binomial${fails < 100 ? '; fewer than 100 failures, so run more shots for a precise rate' : ''}). ${S.hw ? (S.hw.decoder === 'space-time' ? `Hardware errors: readout ${pct(S.hw.pm)}, CNOT ${pct(S.hw.p2)}, H ${pct(S.hw.p1)}${S.hw.T2_us ? `, idle T2 = ${S.hw.T2_us} µs (${pct(S.hw.pIdle)} per round)` : ', no idle dephasing'}${S.hw.hook ? ', hook errors on' : ', hook errors off'}; space-time MWPM.` : (S.hw.T2_us ? `Idle dephasing only (T2 = ${S.hw.T2_us} µs, ${pct(S.hw.pIdle)} per round); MWPM per round.` : 'No hardware errors; MWPM per round.')) : ''}</p>`;
     }
   }
 
+  // "Did the decoder spot the hidden errors?": truth vs the decoder's reading, for a run's summary S.
+  function checkBox(S) {
+    const c = S.check; if (!c) return '';
+    const N = S.shots, mAll = c.mTP + c.mMiss, pc = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '—';
+    const rate = (f, n) => n ? `${(100 * f / n).toFixed(2)}%` : '—';
+    if (!mAll && !c.hN && !c.mFA) return '';
+    return `<div class="caption" style="margin:10px 0">
+      <b>Did the decoder spot the hidden errors?</b> <span class="note">(checked against what really happened, after the final decode)</span>
+      <div class="tw"><table class="simple" style="margin-top:6px"><tr><th>Hidden error</th><th>Happened</th><th>Decoder read it right</th><th>Missed</th><th>Notes</th></tr>
+      <tr><td>Wrong readout</td><td>${mAll.toLocaleString()} <span class="note">(${(mAll / N).toFixed(2)} / shot)</span></td>
+        <td><b>${pc(c.mTP, mAll)}</b> <span class="note">paired in time on the right check and round</span></td>
+        <td>${pc(c.mMiss, mAll)} <span class="note">blamed on data qubits</span></td>
+        <td>${c.mFA.toLocaleString()} false alarms (${(1000 * c.mFA / N).toFixed(1)} per 1,000 shots)${c.mOther ? `, ${c.mOther.toLocaleString()} pairs over several rounds` : ''}</td></tr>
+      <tr><td>Hook fault</td><td>${c.hN.toLocaleString()} <span class="note">(${(c.hN / N).toFixed(3)} / shot)</span></td>
+        <td><b>${pc(c.hTP, c.hN)}</b> <span class="note">its detections paired together</span></td>
+        <td>${pc(c.hN - c.hTP, c.hN)} <span class="note">split into separate errors</span></td>
+        <td>${S.hw && S.hw.hook ? '' : 'hook errors are off'}</td></tr></table></div>
+      <div class="note" style="margin-top:4px">Logical error rate in shots where the decoder misread at least one of these: <b>${rate(c.failMiss, c.shotsMiss)}</b> (${c.shotsMiss.toLocaleString()} shots); where it read them all right: <b>${rate(c.failClean, c.shotsClean)}</b> (${c.shotsClean.toLocaleString()} shots). A misread is not always a logical error: the decoder can choose a different but equivalent correction.</div></div>`;
+  }
   const resTime = r => r * hist.T + hist.res;
   const sign = b => b ? '−1' : '+1';
   const degS = x => (x >= 0 ? '+' : '−') + Math.abs(x * 180 / Math.PI).toFixed(1) + '°';
@@ -557,6 +811,8 @@
     const cols = rec.s.map((_, r) => r);
     let rows = L.X.map((a, i) => `<tr><td>${a.name}</td>${cols.map(r => `<td class="${rec.d[r][i] ? 'hit' : ''}">${sign(rec.s[r][i])}</td>`).join('')}</tr>`).join('');
     rows += `<tr><td>Z errors (hidden)</td>${cols.map(r => `<td style="font-size:12px">${rec.flips[r] ? [...rec.flips[r]].map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean).join(' ') || '—' : '—'}</td>`).join('')}</tr>`;
+    if (rec.merr && rec.merr.some(me => me.some(v => v))) rows += `<tr><td>Wrong readouts (hidden)</td>${cols.map(r => `<td style="font-size:12px">${[...rec.merr[r]].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '—'}</td>`).join('')}</tr>`;
+    if (rec.check) rows += truthRows(rec, 12, '—');
     rows += `<tr><td style="color:var(--teal)">MWPM fix (Z on)</td>${cols.map(r => `<td style="font-size:12px;color:var(--teal)">${rec.dec[r].cq.map(q => 'D' + (q + 1)).join(' ') || '—'}</td>`).join('')}</tr>`;
     rows += `<tr><td>Logical qubit</td>${cols.map(r => rec.logical[r] ? '<td class="hit">✗ flipped</td>' : '<td style="color:var(--teal)">✓</td>').join('')}</tr>`;
     rows += `<tr><td>Phase Δθ (hidden)</td>${cols.map(r => `<td style="font-size:11.5px;color:var(--text2)">${rec.phases[r] ? [...rec.phases[r]].map((x, q) => Math.abs(x) * 180 / Math.PI >= 0.5 ? `D${q + 1} ${degS(x)}` : null).filter(Boolean).join('<br>') || '—' : '—'}</td>`).join('')}</tr>`;
@@ -564,9 +820,9 @@
       <p class="note">${rec.first ? `First detection: round ${rec.first.r} (${rec.first.a.map(i => L.X[i].name).join(', ')}), ${rec.first.t} ns, ${rec.first.t - hist.tn} ns after onset.` : 'No detection in this shot.'} Highlighted cells are detection events (syndrome changed since the previous round).</p>`;
   }
   function csv() {
-    const nq = D * D, head = ['shot', 'round', 'result_time_ns', ...L.X.map(a => a.name + '_syndrome'), ...L.X.map(a => a.name + '_detection'), 'z_errors_hidden', 'mwpm_correction', 'logical_flipped', ...Array.from({ length: nq }, (_, q) => `dtheta_D${q + 1}_deg`)];
+    const nq = D * D, head = ['shot', 'round', 'result_time_ns', ...L.X.map(a => a.name + '_syndrome'), ...L.X.map(a => a.name + '_detection'), 'z_errors_hidden', 'gate_z_errors_hidden', 'wrong_readouts_hidden', 'mwpm_correction', 'logical_flipped', ...Array.from({ length: nq }, (_, q) => `dtheta_D${q + 1}_deg`)];
     const lines = [head.join(',')];
-    hist.recs.forEach((rec, i) => rec.s.forEach((b, r) => lines.push([i + 1, r + 1, resTime(r), ...[...b].map(sign), ...rec.d[r], `"${[...rec.flips[r]].map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean).join(' ')}"`, `"${rec.dec[r].cq.map(q => 'D' + (q + 1)).join(' ')}"`, rec.logical[r], ...[...rec.phases[r]].map(x => (x * 180 / Math.PI).toFixed(3))].join(','))));
+    hist.recs.forEach((rec, i) => rec.s.forEach((b, r) => lines.push([i + 1, r + 1, resTime(r), ...[...b].map(sign), ...rec.d[r], `"${[...rec.flips[r]].map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean).join(' ')}"`, `"${[...rec.gflips[r]].map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean).join(' ')}"`, `"${[...rec.merr[r]].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ')}"`, `"${rec.dec[r].cq.map(q => 'D' + (q + 1)).join(' ')}"`, rec.logical[r], ...[...rec.phases[r]].map(x => (x * 180 / Math.PI).toFixed(3))].join(','))));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     a.download = `surface_d${D}_syndrome_history.csv`; a.click(); URL.revokeObjectURL(a.href);
@@ -690,12 +946,37 @@
   }
   $('ou-q').onchange = () => { $('ou-q').dataset.auto = '0'; renderOU(); document.dispatchEvent(new Event('slab:shot')); };
   $('ou-new').onclick = () => { stop(); newShot(); };
-  document.querySelectorAll('.tabs button').forEach(btn => btn.onclick = () => {
-    const ouTab = btn.dataset.tab === 'ou';
-    $('tab-ou').hidden = !ouTab; $('tab-lab').hidden = ouTab;
-    document.querySelectorAll('.tabs button').forEach(b2 => { b2.classList.toggle('on', b2 === btn); b2.setAttribute('aria-selected', b2 === btn); });
-    if (ouTab) { stop(); renderOU(); document.dispatchEvent(new Event('slab:shot')); }
-  });
+  // Tabs: Lab, Results, OU noise, Model. Links with data-goto="<tab>" switch tabs too.
+  const TABS = ['lab', 'results', 'ou', 'model'];
+  function showTab(name) {
+    TABS.forEach(n => { $('tab-' + n).hidden = n !== name; });
+    document.querySelectorAll('.tabs button').forEach(b2 => { const on = b2.dataset.tab === name; b2.classList.toggle('on', on); b2.setAttribute('aria-selected', on); });
+    if (name !== 'lab') stop();
+    if (name === 'ou') { renderOU(); document.dispatchEvent(new Event('slab:shot')); }
+  }
+  document.querySelectorAll('.tabs button').forEach(btn => btn.onclick = () => showTab(btn.dataset.tab));
+  document.querySelectorAll('[data-goto]').forEach(a => a.onclick = e => { e.preventDefault(); showTab(a.dataset.goto); window.scrollTo(0, 0); });
+
+  // ---------------- the Lab settings as one object (used by the Results tab for sweeps and budgets) ----------------
+  const INPUT_KEYS = ['tn', 'dur', 'td', 'f', 'type', 'tc', 'corr', 'prop', 'hop', 'keep', 'maxh', 'reset', 'h', 'cnot', 'ro', 'delay', 'T'];
+  function getInputs() {
+    const o = { d: D, noisy: sel.map((v, q) => v ? q : -1).filter(q => q >= 0) };
+    INPUT_KEYS.forEach(k => { const el = $(ids[k]); o[k === 'f' ? 'f_MHz' : k] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' ? el.value : +el.value); });
+    // Hardware error rates go into the job as probabilities (the page shows percent).
+    ERR_KEYS.forEach(k => { const x = Number($(ids[k]).value) / 100; o[k] = isFinite(x) ? Math.min(0.5, Math.max(0, x)) : 0; });
+    { const t2 = Number($(ids.T2).value); o.T2_us = isFinite(t2) && t2 > 0 ? t2 : 0; }
+    o.hook = $(ids.hook).checked;
+    return o;
+  }
+  function setInputs(o) {
+    $('sl-d').value = o.d; setDistance(o.d);
+    sel = sel.map((_, q) => o.noisy.includes(q)); drawPicker();
+    INPUT_KEYS.forEach(k => { const el = $(ids[k]), v = o[k === 'f' ? 'f_MHz' : k]; if (v === undefined) return; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; label(k); });
+    // Settings without hardware errors load as 0.
+    ERR_KEYS.forEach(k => { $(ids[k]).value = +((o[k] || 0) * 100).toPrecision(6); });
+    $(ids.T2).value = o.T2_us || 0; $(ids.hook).checked = !!o.hook;
+    label('maxh'); stop(); newShot();
+  }
 
   // ---------------- qubit picker ----------------
   function drawPicker() {
@@ -729,9 +1010,27 @@
 
   // ---------------- controls ----------------
   function stop() { playing = false; $('sl-play').textContent = 'Play'; }
+  // One-line summaries on the folded sections, so the page reads at a glance.
+  function updateSummaries() {
+    const ou = p.type === 'ou';
+    $('ou-only').style.display = ou ? '' : 'none';
+    $('sum-burst').textContent = `· from ${p.tn} ns for ${p.dur} ns, ${p.noDecay ? 'no decay' : 'decay ' + p.td + ' ns'}`;
+    $('sum-spread').textContent = p.prop ? `· on, ${p.maxh} hop${p.maxh > 1 ? 's' : ''}, ${Math.round(p.keep * 100)}% per hop` : '· off';
+    const isW = Math.abs(p.pm - 0.0077) < 1e-9 && Math.abs(p.p2 - 0.0033) < 1e-9 && Math.abs(p.p1 - 0.00035) < 1e-9 && p.T2 === 89 && p.hook;
+    const none = !p.st && !p.anyD;
+    $('sum-hw').innerHTML = none ? '<b>Perfect hardware:</b> only the drift causes errors.'
+      : `<b>${isW ? 'Google Willow' : 'Custom'}:</b> readout ${pct(p.pm)}, CNOT ${pct(p.p2)}, H ${pct(p.p1)}, ${p.T2 > 0 ? 'T<sub>2</sub> ' + p.T2 + ' µs' : 'no idle dephasing'}, hooks ${p.hooks.length ? 'on' : 'off'}.`;
+    ['sl-hw-willow', 'sl-hw-ideal'].forEach((id, i) => $(id).classList.toggle('primary', i === 0 ? isW : none));
+    $('sum-timing').innerHTML = `<b>Cycle ${p.T} ns</b>${p.T > p.Tset ? ' (stretched to fit)' : ''}: reset ${p.reset}, 4 CNOT layers × ${p.cnot}, readout ${p.ro} ns.`;
+    // The same settings in words, for the Model tab.
+    const nSel = sel.filter(Boolean).length;
+    const drift = nSel ? `${Math.round(p.fMHz * 1000)} kHz ${ou ? `OU drift (τc ${p.tc} ns, ${p.corr === 'common' ? 'correlated' : 'independent'})` : 'steady drift'} on ${nSel === D * D ? 'all' : nSel} of ${D * D} data qubits` : 'no drift';
+    $('model-live').innerHTML = `<b>With the current Lab settings:</b> d = ${D}, ${drift}. Per round, a data qubit gets a hardware Z error with up to ${pct(Math.max(...p.qD))}${p.T2 > 0 ? ` (idle part ${pct(p.pI)})` : ''}, an X check reads out wrong with up to ${pct(Math.max(...p.qM))}${p.hooks.length ? `, and each of ${p.hooks.length} hook positions fires with ${pct(p.pHook)}` : ''}. Decoder: ${p.st ? 'space-time MWPM' : 'MWPM per round'}.`;
+  }
   function newShot() {
     runId++;
     p = P(); cur = shot(p, true); t = 0; hist = null;
+    updateSummaries();
     $('sl-hist').style.display = 'none'; $('sl-stats').innerHTML = '<p class="note">Set the number of shots and press Run.</p>';
     drawDetGrid(); render();
     if (!$('tab-ou').hidden) { renderOU(); document.dispatchEvent(new Event('slab:shot')); }
@@ -755,6 +1054,9 @@
     const el = $(ids[k]); label(k);
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => { label(k); if (k === 'speed') return; stop(); newShot(); });
   });
+  const setHw = vals => { ERR_KEYS.forEach(k => $(ids[k]).value = vals[k]); $(ids.T2).value = vals.T2; $(ids.hook).checked = vals.hook; stop(); newShot(); };
+  $('sl-hw-willow').onclick = () => setHw(WILLOW);
+  $('sl-hw-ideal').onclick = () => setHw({ pm: 0, p2: 0, p1: 0, T2: 0, hook: false });
   $('sl-group').onchange = () => drawTimeline();
   $('sl-d').onchange =() => { setDistance(+$('sl-d').value); label('maxh'); stop(); newShot(); };
 
@@ -765,14 +1067,16 @@
     spread: { sel: 'centre', f: 0.25, dur: 2500, td: 2000, type: 'steady', prop: true, hop: 400, keep: 0.8, maxh: 2, tn: 300 },
     fast: { reset: 40, h: 10, cnot: 30, ro: 100, delay: 50, T: 300 }
   };
-  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
-    const pr = presets[b.dataset.preset];
+  function applyPreset(name) {
+    const pr = presets[name]; if (!pr) return;
     Object.entries(pr).forEach(([k, v]) => {
       if (k === 'sel') { sel = sel.map(() => v === 'all'); if (v === 'centre') sel[Math.floor(D / 2) * D + Math.floor(D / 2)] = true; return; }
       const el = $(ids[k]); if (el.type === 'checkbox') el.checked = v; else el.value = v; label(k);
     });
     drawPicker(); stop(); newShot();
-  });
+  }
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => applyPreset(b.dataset.preset));
+  $('sl-scen').onchange = () => { applyPreset($('sl-scen').value); $('sl-scen').value = ''; };
   $('sl-play').onclick = () => { if (t >= p.N - 1) t = 0; playing = !playing; $('sl-play').textContent = playing ? 'Pause' : 'Play'; };
   $('sl-new').onclick = () => { stop(); newShot(); };
   $('sl-end').onclick = () => { stop(); t = p.N - 1; render(); };
@@ -788,5 +1092,5 @@
   requestAnimationFrame(ts => { last = ts; loop(ts); });
 
   // Exposed for automated tests.
-  window.SLAB = { P, shot, env, decodeRound, lattice: () => L, current: () => ({ p, cur, L, D, q: +$('ou-q').value }), setSel: a => { sel = a.slice(); selChanged(); }, getSel: () => sel.slice() };
+  window.SLAB = { P, shot, env, decodeRound, decodeST, computeStats, getInputs, setInputs, showTab, NR, stopRun: () => { runId++; }, lattice: () => L, current: () => ({ p, cur, L, D, q: +$('ou-q').value }), setSel: a => { sel = a.slice(); selChanged(); }, getSel: () => sel.slice() };
 })();
