@@ -376,11 +376,7 @@
     h += secSweep() + secHistory();
     root.innerHTML = `<div class="viz">${h}</div>`;
     // controls
-    $('res-run').onclick = () => {
-      if (busy) return;
-      $('sl-n').value = 20000; $('sl-run').click();
-      const msg = $('res-runmsg'), poll = setInterval(() => { const t = $('sl-stats').innerText; if (/Running/.test(t)) msg.textContent = t.trim(); else clearInterval(poll); }, 300);
-    };
+    $('res-run').onclick = () => runLab(20000);
     if ($('res-budget')) $('res-budget').onclick = runBudget;
     $('res-sp').value = sp; $('res-sv').value = sv || PARAMS[sp].vals;
     $('res-sp').onchange = () => { $('res-sv').value = PARAMS[$('res-sp').value].vals; };
@@ -418,6 +414,16 @@
     else $('res-bmsg').textContent = 'Stopped.';
     $('res-budget').disabled = false;
   }
+
+  // Run the Lab's settings (the Lab's own Run button, so the Lab tab shows the same run).
+  function runLab(n) {
+    if (busy) return;
+    $('sl-n').value = n; $('sl-run').click();
+    const msg = $('res-runmsg'), poll = setInterval(() => { const t = $('sl-stats').innerText; if (/Running/.test(t)) msg.textContent = t.trim(); else clearInterval(poll); }, 300);
+  }
+  // Opening the tab with nothing to show runs a first batch, so the figures appear straight away.
+  const tabBtn = document.getElementById('tabbtn-results');
+  if (tabBtn) tabBtn.addEventListener('click', () => { if (!cur && !busy && !/Running/.test($('sl-stats').innerText)) { runLab(5000); $('res-runmsg').textContent = 'No run yet, so running 5,000 shots with the Lab settings…'; } });
 
   let nextId = 1;
   document.addEventListener('slab:stats', e => {
