@@ -47,8 +47,8 @@
 <body>
 <header class="hero-landing">
   <div class="eyebrow">Daman Singh · M.S. thesis · San José State University</div>
-  <h1>I study how time-correlated noise in superconducting qubits affects surface-code decoding, and how decoders can use that temporal structure.</h1>
-  <p class="lead">Real qubit noise drifts and lingers for several rounds of error correction, but most decoders assume every round is independent. My thesis follows that memory from the hardware to the decoder.</p>
+  <h1>Time-correlated noise in superconducting qubits, and what it means for surface-code decoding</h1>
+  <p class="lead">Qubit noise drifts and persists over many rounds of error correction, while standard decoders treat every round as independent. My thesis traces that memory from the hardware to the decoder, measures it from the syndrome record, and tests how it affects logical errors.</p>
   <p class="note">Advisors: Prof. Hilary Hurst (Physics &amp; Astronomy) and Prof. Robert Morelos-Zaragoza (Electrical Engineering)</p>
   <div class="btns">
     <a class="primary" href="report.html">Read my research summary →</a>
@@ -60,23 +60,23 @@
 <main class="landing">
   <section class="landing-section">
     <div class="eyebrow">Start here</div>
-    <h2>Three pages, in this order</h2>
+    <h2>Three pages, in reading order</h2>
     <div class="cards">
-      <article class="card main"><span class="num">1 · 5-minute read</span><h3>Research summary</h3><p>The question, the noise model, a worked example, what is done and what comes next.</p><a href="report.html">Read the summary →</a></article>
+      <article class="card main"><span class="num">1 · 10-minute read</span><h3>Research summary</h3><p>The question, the noise model, a worked example, results so far, next steps and limitations.</p><a href="report.html">Read the summary →</a></article>
       <article class="card"><span class="num">2 · Interactive</span><h3>Surface Code Lab</h3><p>Add drifting noise and Willow-level hardware errors to a distance-3 or 5 surface code, watch the stabilizers and decoder respond, and estimate the drift back from the detection events.</p><a href="surface-lab.html">Open the lab →</a></article>
-      <article class="card"><span class="num">3 · Tutorial</span><h3>Step-by-step walkthrough</h3><p>Seven short steps, each with a live simulation, from one qubit's phase error to decoding a distance-3 code.</p><a href="walkthrough.html">Start the walkthrough →</a></article>
+      <article class="card"><span class="num">3 · Tutorial</span><h3>Step-by-step walkthrough</h3><p>Seven short steps, each with a live simulation, from a single qubit's phase error to decoding a distance-3 code.</p><a href="walkthrough.html">Start the walkthrough →</a></article>
     </div>
   </section>
 
   <section class="landing-section">
-    <div class="eyebrow">The idea in one line</div>
+    <div class="eyebrow">The model in one line</div>
     <h2>Noise → phase → error → syndrome → decoder</h2>
     <div class="pipeline">
       <div><b>1 · Noise</b>The qubit frequency drifts</div>
-      <div><b>2 · Phase</b>The drift turns the qubit's phase</div>
-      <div><b>3 · Error</b>Sometimes that becomes a Z flip</div>
-      <div><b>4 · Syndrome</b>Checks flag the change</div>
-      <div><b>5 · Decoder</b>Works out the correction</div>
+      <div><b>2 · Phase</b>The drift accumulates as a phase</div>
+      <div><b>3 · Error</b>At a check, the phase may become a Z error</div>
+      <div><b>4 · Syndrome</b>The stabilizers record the change</div>
+      <div><b>5 · Decoder</b>Matching infers the correction</div>
     </div>
   </section>
 
@@ -107,10 +107,10 @@
   <section class="landing-section">
     <div class="eyebrow">Technical validation</div>
     <h2>Supporting pages</h2>
-    <p class="note" style="margin-top:0">These pages check the model behind the main lab. You don't need them to follow the research.</p>
+    <p class="note" style="margin-top:0">These pages check the model behind the main lab. They are not needed to follow the research.</p>
     <div class="cards two">
       <article class="card"><span class="num"><span class="badge b-val">Validated</span></span><h3>QuTiP check</h3><p>Solves one qubit under the noise with QuTiP and compares the phase it picks up between checks with the simpler model.</p><a href="qutip.html">Open the QuTiP check →</a></article>
-      <article class="card"><span class="num">Earlier version</span><h3>Single-stabilizer lab</h3><p>The first prototype: one X stabilizer and four data qubits, used to test timing and noise settings before the full lab.</p><a href="lab.html">Open the earlier lab →</a></article>
+      <article class="card"><span class="num">Earlier version</span><h3>Single-stabilizer lab</h3><p>The first prototype, with one X stabilizer and four data qubits, used to test timing and noise settings before the full lab.</p><a href="lab.html">Open the earlier lab →</a></article>
     </div>
   </section>
 </main>

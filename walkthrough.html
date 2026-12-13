@@ -21,8 +21,8 @@
 <header class="hero">
   <div class="kicker">Interactive research companion · Daman Singh · San José State University</div>
   <h1>Decoding Drifting Noise</h1>
-  <p>Hi, I'm Daman, an M.S. student in Quantum Technology at San José State University. Real qubits drift: their noise lingers for microseconds instead of resetting every instant. My thesis asks how that memory shows up in surface-code error correction, and whether a decoder can use it.</p>
-  <p>The seven short steps below build the idea one piece at a time, from a single qubit's phase to a working decoder, each with a live simulation you can play with.</p>
+  <p>The noise on real qubits drifts: it persists for microseconds, which spans many rounds of error correction. This thesis asks how that memory appears in surface-code error correction, and whether a decoder can use it.</p>
+  <p>The seven steps below build the idea one piece at a time, from the phase of a single qubit to a working decoder. Each step includes a live simulation.</p>
   <p class="note">All values are illustrative, not device measurements.</p>
 </header>
 
@@ -43,7 +43,7 @@
   <div class="kicker">Step 1</div>
   <h2>Qubit phase and phase error</h2>
   <p>A qubit state is drawn as an arrow on the <b>Bloch sphere</b>. |0⟩ and |1⟩ are the poles. |+⟩ and |−⟩ lie on the equator. We prepare the qubit in |+⟩ and call it <b>fine</b>; |−⟩ is <b>flipped</b>.</p>
-  <p>A transmon has a known frequency, so its arrow rotates steadily around the equator. This rotation is expected and is not an error. Environmental noise shifts the frequency by a small amount δω, so the qubit rotates slightly too fast or too slow. The resulting angle between where the qubit should be and where it is, is the <b>phase error θ</b>:</p>
+  <p>A transmon has a known frequency, so its arrow rotates steadily around the equator. This rotation is expected and is not an error. Environmental noise shifts the frequency by a small amount δω, so the qubit rotates slightly too fast or too slow. The angle between where the qubit should be and where it is is the <b>phase error θ</b>:</p>
   <div class="math">θ = ∫ δω(t) dt</div>
   <p>We describe the qubit in the <b>rotating frame</b>, which follows the expected rotation. In this frame the correct arrow is fixed and only the error moves.</p>
   <p class="note">Model scope: the noise enters only through the frequency shift δω, giving the two-level Hamiltonian H(t) = ħδω(t)Z/2, whose evolution is exactly U = e<sup>−iθZ/2</sup>. The full multilevel transmon Hamiltonian is not simulated on this site (see Step 7).</p>
