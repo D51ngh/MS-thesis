@@ -16,7 +16,7 @@
   const $ = SIM.$, NR = 8, root = $('tab-noise');
   if (!root || !window.RESCHART) return;
   const { lineChart, panel, fmtPct, esc } = window.RESCHART;
-  let cur = null, busy = false;
+  let cur = null, busy = false, rc = null, rcView = { shot: 0, q: null };
 
   // ---------------- model ----------------
   const Vof = (A, tau, T) => A * A * 2 * tau * tau * (T / tau - 1 + Math.exp(-T / tau));
@@ -154,6 +154,115 @@
     #tab-noise .ok { color: var(--s3); font-weight: 600; } #tab-noise .no { color: var(--coral-dark); font-weight: 600; }
   </style>`;
 
+  // ---------------- reconstruction check ----------------
+  // Replays shots twice with the SAME random numbers: once with the true drift (τc, f) and once with the drift
+  // rebuilt from the estimates. Any difference then comes from the parameters alone. Only possible in simulation.
+  const mulberry = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const RC_SHOTS = 2000, RC_KEEP = 40;
+  function paramsFor(base, tau, fMHz) {
+    const fs = $('sl-f'), st = fs.step, mx = fs.max; fs.step = 'any'; fs.max = 50;
+    const o = Object.assign({}, base, { tc: tau, f_MHz: fMHz }); SLAB.setInputs(o); const p = SLAB.P();
+    fs.step = st; fs.max = mx; return p;
+  }
+  async function runRecon() {
+    if (busy || !cur || !cur.E || !cur.E.seen) return;
+    busy = true; rc = { running: true, done: 0 }; render();
+    const E = cur.E, base = cur.inputs, saved = SLAB.getInputs();
+    let pT, pR, pH;
+    const fHalf = AofPtau(E.pTrue, E.tc / 2, E.T) / (2 * Math.PI) * 1e3;   // MHz: same error probability, half the memory
+    try { pT = paramsFor(base, E.tc, base.f_MHz); pR = paramsFor(base, E.fit.tau, E.fEst / 1000); pH = paramsFor(base, E.tc / 2, fHalf); }
+    finally { SLAB.setInputs(saved); }
+    const nq = pT.d * pT.d, act = pT.active, R0 = Math.random, seed0 = 1000;
+    const flat = sh => { const a = []; sh.d.forEach(row => { for (let i = 0; i < row.length; i++) a.push(row[i] ? 1 : 0); }); return a; };
+    const zf = sh => { const a = []; sh.dflips.forEach(row => { for (const q of act) a.push(row[q] ? 1 : 0); }); return a; };
+    const mk = () => ({ sxy: 0, sxx: 0, syy: 0, sx: 0, sy: 0, n: 0, sdd: 0, zI: 0, zU: 0, dI: 0, dU: 0, same: 0, logic: 0 });
+    const acc = { rebuilt: mk(), half: mk(), unrelated: mk() }, keep = [];
+    const add = (c, A, B) => {
+      for (let r = 0; r < A.phases.length; r++) for (const q of act) { const x = A.phases[r][q], y = B.phases[r][q]; c.sx += x; c.sy += y; c.sxx += x * x; c.syy += y * y; c.sxy += x * y; c.sdd += (x - y) * (x - y); c.n++; }
+      const za = zf(A), zb = zf(B); for (let j = 0; j < za.length; j++) { if (za[j] && zb[j]) c.zI++; if (za[j] || zb[j]) c.zU++; }
+      const da = flat(A), db = flat(B); let same = 1; for (let j = 0; j < da.length; j++) { if (da[j] && db[j]) c.dI++; if (da[j] || db[j]) c.dU++; if (da[j] !== db[j]) same = 0; }
+      c.same += same; c.logic += A.fail === B.fail ? 1 : 0;
+    };
+    try {
+      for (let i = 0; i < RC_SHOTS; i++) {
+        Math.random = mulberry(seed0 + i); const A = SLAB.shot(pT, false);
+        Math.random = mulberry(seed0 + i); const B = SLAB.shot(pR, false);
+        Math.random = mulberry(seed0 + i); const Hh = SLAB.shot(pH, false);
+        Math.random = mulberry(seed0 + 7919 * (i + 1) + 13); const U = SLAB.shot(pT, false);
+        add(acc.rebuilt, A, B); add(acc.half, A, Hh); add(acc.unrelated, A, U);
+        if (i < RC_KEEP) keep.push({ H: { ph: Hh.phases.map(r => Array.from(r)) }, A: { ph: A.phases.map(r => Array.from(r)), d: A.d.map(r => Array.from(r)), z: A.dflips.map(r => Array.from(r)), fail: A.fail }, B: { ph: B.phases.map(r => Array.from(r)), d: B.d.map(r => Array.from(r)), z: B.dflips.map(r => Array.from(r)), fail: B.fail } });
+        if (i % 200 === 199) { Math.random = R0; rc.done = i + 1; const m = $('nz-rc-msg'); if (m) m.textContent = `Replaying shots… ${i + 1} of ${RC_SHOTS}`; await new Promise(res => setTimeout(res, 0)); }
+      }
+    } finally { Math.random = R0; busy = false; }
+    const sum = c => { const mx = c.sx / c.n, my = c.sy / c.n, cov = c.sxy / c.n - mx * my, vx = c.sxx / c.n - mx * mx, vy = c.syy / c.n - my * my;
+      return { corr: cov / Math.sqrt(vx * vy), rmsA: Math.sqrt(c.sxx / c.n), rmsB: Math.sqrt(c.syy / c.n), rmsD: Math.sqrt(c.sdd / c.n), zJ: c.zU ? c.zI / c.zU : 1, dJ: c.dU ? c.dI / c.dU : 1, same: c.same / RC_SHOTS, logic: c.logic / RC_SHOTS }; };
+    rc = { shots: RC_SHOTS, act, nx: SLAB.lattice().X.length, names: SLAB.lattice().X.map(a => a.name), tauR: E.fit.tau, fR: E.fEst, rebuilt: sum(acc.rebuilt), half: sum(acc.half), unrelated: sum(acc.unrelated), keep };
+    if (rcView.q === null || !act.includes(rcView.q)) rcView.q = act.includes(4) ? 4 : act[0];
+    render();
+  }
+  function wireRecon() {
+    const b = $('nz-rc-run'); if (b) b.onclick = () => runRecon();
+    const sSel = $('nz-rc-shot'), qSel = $('nz-rc-q');
+    if (sSel) sSel.onchange = () => { rcView.shot = +sSel.value; render(); };
+    if (qSel) qSel.onchange = () => { rcView.q = +qSel.value; render(); };
+    if (cur && cur.E && cur.E.seen && !rc && !busy) setTimeout(() => { if (!rc && !busy) runRecon(); }, 50);
+  }
+  function syndromeGrid(K, names) {
+    const NRr = K.A.d.length, nx = names.length, cw = 46, ch = 24, x0 = 70, y0 = 24, W = x0 + NRr * cw + 10, H = y0 + nx * ch + 8;
+    let g = '';
+    for (let r = 0; r < NRr; r++) g += `<text x="${x0 + r * cw + cw / 2}" y="16" text-anchor="middle" font-size="11" fill="var(--text2)">R${r + 1}</text>`;
+    for (let i = 0; i < nx; i++) {
+      g += `<text x="${x0 - 8}" y="${y0 + i * ch + 16}" text-anchor="end" font-size="11" fill="var(--text2)">${esc(names[i])}</text>`;
+      for (let r = 0; r < NRr; r++) {
+        const a = K.A.d[r][i], b = K.B.d[r][i], x = x0 + r * cw + 3, y = y0 + i * ch + 3, w = cw - 6, hh = ch - 6;
+        const st = a && b ? ['both', 'var(--s1)', 1, 'fired in both'] : a ? ['true', 'var(--coral)', 1, 'fired only with the true noise'] : b ? ['rebuilt', 'var(--amber, #d9a400)', 1, 'fired only with the rebuilt noise'] : ['none', 'var(--neutral)', 1, 'fired in neither'];
+        g += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="3" fill="${st[1]}" fill-opacity="${st[0] === 'none' ? 0.6 : 0.85}"><title>${esc(names[i])}, round ${r + 1}: ${st[3]}</title></rect>`;
+      }
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px" role="img" aria-label="Detection events by check and round, true against rebuilt noise">${g}</svg>`;
+  }
+  function reconSection(E) {
+    let h = `<div class="panel nz-body"><h3 class="nz-h">3 · Reconstruction check</h3>
+      <p class="nz-sub">Does noise rebuilt from the estimates reproduce the original, round by round?</p>
+      <p>The estimates \\(\\hat\\tau_c\\) and \\(\\hat f\\) define a rebuilt drift. Each shot is replayed twice with the <b>same random numbers</b>: once with the true drift (\\(\\tau_c\\), \\(f\\)) and once with the rebuilt drift (\\(\\hat\\tau_c\\), \\(\\hat f\\)). Any difference between the two therefore comes from the parameters alone. As a reference, each shot is also run with the true drift and <b>different</b> random numbers, which shows how far apart two unrelated realizations of the same noise are. This replay is possible only in simulation; in an experiment the noise cannot be repeated.</p>
+      <p>Events are compared by their overlap: of the events that occur in either run, the share that occur in both,
+      \\[ J = \\frac{|A \\cap B|}{|A \\cup B|} \\tag{10} \\]</p>
+      <div class="row" style="margin:6px 0 10px;flex-wrap:wrap"><button id="nz-rc-run">${rc && !rc.running ? 'Run the replay again' : `Replay ${RC_SHOTS.toLocaleString()} shots`}</button><span class="note" id="nz-rc-msg">${rc && rc.running ? 'Replaying shots…' : rc ? `${rc.shots.toLocaleString()} shots replayed: true drift τc = ${fmtNs(E.tc)}, f = ${E.f.toFixed(1)} kHz; rebuilt τc = ${fmtNs(rc.tauR)}, f = ${rc.fR.toFixed(1)} kHz.` : ''}</span></div>`;
+    if (!rc || rc.running) return h + '</div>';
+    const R = rc.rebuilt, Hf = rc.half, U = rc.unrelated, deg = v => (v * 180 / Math.PI).toFixed(1) + '°', pc = v => (100 * v).toFixed(1) + '%';
+    const t3 = [
+      ['Correlation of the phase per round with the true drift', R.corr.toFixed(4), Hf.corr.toFixed(4), U.corr.toFixed(3)],
+      ['RMS phase per round (true drift: ' + deg(R.rmsA) + ')', deg(R.rmsB), deg(Hf.rmsB), deg(U.rmsB)],
+      ['RMS difference from the true phase per round', deg(R.rmsD), deg(Hf.rmsD), deg(U.rmsD)],
+      ['Drift Z errors matched, \\(J\\)', pc(R.zJ), pc(Hf.zJ), pc(U.zJ)],
+      ['Detection events matched, \\(J\\)', pc(R.dJ), pc(Hf.dJ), pc(U.dJ)],
+      ['Shots with identical detection events', pc(R.same), pc(Hf.same), pc(U.same)],
+      ['Shots with the same logical outcome', pc(R.logic), pc(Hf.logic), pc(U.logic)]];
+    h += `<p class="cap"><b>Table 3.</b> Each run compared with the true drift, over all drifting qubits, rounds and ${rc.shots.toLocaleString()} shots. <b>Rebuilt</b>: the estimated \\(\\hat\\tau_c\\), \\(\\hat f\\), same random numbers. <b>\\(\\tau_c\\) halved</b>: a deliberately wrong drift with half the true memory and the same error probability, same random numbers; it shows how much a wrong estimate would change the outcome. <b>Unrelated run</b>: the true drift with different random numbers.</p>
+      <div class="tw t1"><table class="simple"><tr><th>Quantity</th><th class="num">Rebuilt</th><th class="num">\\(\\tau_c\\) halved</th><th class="num">Unrelated run</th></tr>${t3.map(([a, b, c, d]) => `<tr><td>${a}</td><td class="num">${b}</td><td class="num">${c}</td><td class="num">${d}</td></tr>`).join('')}</table></div>`;
+    const K = rc.keep[Math.min(rcView.shot, rc.keep.length - 1)], q = rcView.q;
+    const shotOpts = rc.keep.map((k, i) => `<option value="${i}"${i === rcView.shot ? ' selected' : ''}>Shot ${i + 1}</option>`).join('');
+    const qOpts = rc.act.map(qq => `<option value="${qq}"${qq === q ? ' selected' : ''}>D${qq + 1}</option>`).join('');
+    const NRr = K.A.ph.length, rd = v => v * 180 / Math.PI;
+    const zTxt = (k, r) => k.z[r][q] ? ', Z error' : '';
+    const ser = [
+      { name: 'true drift', color: 'var(--text2)', width: 7, opacity: 0.3, noMarkers: true, pts: Array.from({ length: NRr }, (_, r) => ({ x: r + 1, y: rd(K.A.ph[r][q]), tip: `Round ${r + 1}, true drift: ${rd(K.A.ph[r][q]).toFixed(1)}°${zTxt(K.A, r)}` })) },
+      { name: 'rebuilt drift', color: 'var(--s1)', pts: Array.from({ length: NRr }, (_, r) => ({ x: r + 1, y: rd(K.B.ph[r][q]), tip: `Round ${r + 1}, rebuilt drift: ${rd(K.B.ph[r][q]).toFixed(1)}°${zTxt(K.B, r)}` })) },
+      { name: 'τc halved', color: 'var(--coral)', dash: true, noMarkers: true, pts: Array.from({ length: NRr }, (_, r) => ({ x: r + 1, y: rd(K.H.ph[r][q]), tip: `Round ${r + 1}, τc halved: ${rd(K.H.ph[r][q]).toFixed(1)}°` })) }];
+    const ys = ser.flatMap(s => s.pts.map(p => Math.abs(p.y))), ym = Math.max(10, ...ys) * 1.15;
+    const zRounds = k => k.z.map((row, r) => row[q] ? r + 1 : null).filter(Boolean).join(', ') || 'none';
+    let agree = 0, tot = 0; for (let r = 0; r < NRr; r++) for (let i = 0; i < rc.nx; i++) { if (K.A.d[r][i] || K.B.d[r][i]) { tot++; if (K.A.d[r][i] && K.B.d[r][i]) agree++; } }
+    h += `<div class="row" style="margin:14px 0 4px;flex-wrap:wrap"><label for="nz-rc-shot">Shot</label><select id="nz-rc-shot">${shotOpts}</select><label for="nz-rc-q">Data qubit</label><select id="nz-rc-q">${qOpts}</select><span class="note">The first ${rc.keep.length} replayed shots can be inspected.</span></div>
+      <div style="max-width:780px">${lineChart({ series: ser, xMin: 1, xMax: NRr, xTicks: Array.from({ length: NRr }, (_, r) => r + 1), yMin: -ym, yMax: ym, yMinFixed: true, xLabel: 'round', yLabel: 'phase per round (degrees)', xFmt: v => 'R' + v, h: 280, aria: 'Phase per round on one qubit, true against rebuilt drift', refY: [{ y: 0, label: '' }] })}
+        <p class="cap"><b>Figure 3.</b> Phase picked up by D${q + 1} in each round of shot ${rcView.shot + 1}, true drift against rebuilt drift. Drift Z errors: true in rounds ${zRounds(K.A)}; rebuilt in rounds ${zRounds(K.B)}. Logical outcome: ${K.A.fail ? 'flipped' : 'intact'} with the true drift, ${K.B.fail ? 'flipped' : 'intact'} with the rebuilt drift. The wide grey band is the true drift; where the blue rebuilt line stays inside it, the two agree. The dashed line is the deliberately wrong drift with half the memory.</p></div>
+      <div style="margin-top:8px">${syndromeGrid(K, rc.names)}
+        <div class="note" style="margin-top:4px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--s1);margin-right:4px"></span>fired in both
+        <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--coral);margin:0 4px 0 12px"></span>true only
+        <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--amber, #d9a400);margin:0 4px 0 12px"></span>rebuilt only</div>
+        <p class="cap"><b>Figure 4.</b> Detection events of every X check in each round of shot ${rcView.shot + 1}. ${tot ? `${agree} of ${tot} events match (${(100 * agree / tot).toFixed(0)}%).` : 'No detection events in this shot.'} A mismatch appears where the rebuilt phase in Figure 3 crosses the error threshold differently.</p></div></div>`;
+    return h;
+  }
+
   function render() {
     let h = style + `<div class="nz-paper"><div class="panel res-top">
       <h3 class="nz-h">Noise characterization from detection events</h3>
@@ -166,6 +275,7 @@
     h += '</div>';
     root.innerHTML = `<div class="viz">${h}</div>`;
     typeset(root);
+    wireRecon();
     $('nz-run').onclick = () => runLab(20000);
     $('nz-setup').onclick = () => { if (busy) return; const o = SLAB.getInputs(); Object.assign(o, { noisy: Array.from({ length: o.d * o.d }, (_, q) => q), type: 'ou', corr: 'indep', tn: 0, dur: 9000, td: 20000, prop: false }); SLAB.setInputs(o); runLab(20000); };
   }
@@ -269,8 +379,11 @@
       <div><p class="cap"><b>Table 2.</b> Measured and predicted correlations \\(L_k\\). The third column is the measured value in units of its standard error; values below about 2 are consistent with zero.</p>
       <div class="tw"><table class="simple"><tr><th class="num">\\(k\\)</th><th class="num">Measured \\(L_k\\)</th><th class="num">\\(L_k/\\sigma_k\\)</th><th class="num">Fit</th><th class="num">True \\(\\tau_c\\)</th></tr>${rows}</table></div></div></div></div>`;
 
+    // ---------- section 4: reconstruction check ----------
+    if (seen) h += reconSection(E);
+
     // ---------- section 3: validity ----------
-    h += `<div class="panel nz-body"><h3 class="nz-h">3 · Validity and resolution</h3>
+    h += `<div class="panel nz-body"><h3 class="nz-h">4 · Validity and resolution</h3>
       <p>The estimator assumes Ornstein–Uhlenbeck drift that is independent on each data qubit and constant in amplitude, Z-type hardware errors with known rates, and the Gaussian-phase model of Eq. (3). Hook errors also cause correlated check pairs; with hardware errors on, this biases \\(p_\\mathrm{drift}\\) upward by about 0.1 to 0.2 percentage points.</p>
       <p>In validation runs at d = 3 with \\(p_\\mathrm{drift} = 3\\%\\) (three repetitions per setting), the shortest resolvable correlation time was about 1 µs with perfect hardware at 20,000 shots. With Willow-level hardware errors it was about 5 µs at 20,000 shots and about 2 µs at 100,000 shots. When resolved, \\(\\tau_c\\) was within about 10% of the true value and \\(f\\) within about 2 kHz.</p></div>`;
     return h;
@@ -279,7 +392,8 @@
   document.addEventListener('slab:stats', e => {
     if (busy) return;
     const d = e.detail;
-    cur = { S: d.S, label: `d=${d.S.d}, τc ${d.S.timing ? d.S.timing.tc : '?'} ns, ${d.S.timing ? Math.round(d.S.timing.fMHz * 1000) : '?'} kHz${d.S.timing && d.S.timing.type !== 'ou' ? ' steady' : ''}`, E: estimate(d.S, SLAB.lattice()) };
+    rc = null; rcView = { shot: 0, q: null };
+    cur = { inputs: SLAB.getInputs(), S: d.S, label: `d=${d.S.d}, τc ${d.S.timing ? d.S.timing.tc : '?'} ns, ${d.S.timing ? Math.round(d.S.timing.fMHz * 1000) : '?'} kHz${d.S.timing && d.S.timing.type !== 'ou' ? ' steady' : ''}`, E: estimate(d.S, SLAB.lattice()) };
     render();
   });
   const tabBtn = document.getElementById('tabbtn-noise');

@@ -81,7 +81,7 @@
       const P = s.pts.filter(p => p.y !== null && isFinite(p.y) && (!o.logY || p.y > 0));
       if (!P.length) return;
       if (s.band) h += `<path d="M${P.map(p => `${X(p.x)},${Y(p.hi)}`).join('L')}L${P.slice().reverse().map(p => `${X(p.x)},${Y(p.lo)}`).join('L')}Z" fill="${s.color}" opacity="0.15"/>`;
-      if (P.length > 1 && !s.noLine) h += `<polyline points="${P.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? 'stroke-dasharray="6 5"' : ''} stroke-linejoin="round"/>`;
+      if (P.length > 1 && !s.noLine) h += `<polyline points="${P.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-opacity="${s.opacity || 1}" ${s.dash ? 'stroke-dasharray="6 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
       if (!s.noMarkers) P.forEach(p => {
         if (!s.band && p.lo !== undefined && p.lo !== null && p.hi !== null && (!o.logY || p.lo > 0)) h += `<line x1="${X(p.x)}" x2="${X(p.x)}" y1="${Y(p.lo)}" y2="${Y(p.hi)}" stroke="${s.color}" stroke-width="1.5"/>`;
         h += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`;
