@@ -15,8 +15,8 @@
 (() => {
   const $ = SIM.$, NR = 8, root = $('tab-noise');
   if (!root || !window.RESCHART) return;
-  const { lineChart, barChart, panel, fmtPct, esc, download } = window.RESCHART;
-  let cur = null, busy = false, stopFlag = false, check = null;
+  const { lineChart, panel, fmtPct, esc } = window.RESCHART;
+  let cur = null, busy = false;
 
   // ---------------- model ----------------
   const Vof = (A, tau, T) => A * A * 2 * tau * tau * (T / tau - 1 + Math.exp(-T / tau));
@@ -48,7 +48,7 @@
     const ok = res.filter(r => r.chi <= best.chi + 1);
     // χ² with no memory at all (every covariance zero): how much better the memory model does.
     let chi0 = 0; ks.forEach(k => { chi0 += Math.pow(cov[k] / se[k], 2); });
-    return { tau: best.tau, lo: Math.min(...ok.map(r => r.tau)), hi: Math.max(...ok.map(r => r.tau)), chi: best.chi, dchi: chi0 - best.chi, scale: best.s, atEdge: best.tau === grid[0] || best.tau === grid[grid.length - 1] };
+    return { curve: res.map(r => ({ tau: r.tau, chi: r.chi })), chi0, tau: best.tau, lo: Math.min(...ok.map(r => r.tau)), hi: Math.max(...ok.map(r => r.tau)), chi: best.chi, dchi: chi0 - best.chi, scale: best.s, atEdge: best.tau === grid[0] || best.tau === grid[grid.length - 1] };
   }
 
   // Everything this tab shows, from one run's summary S (and the lattice it ran on).
@@ -82,6 +82,8 @@
     }
     let pt = 0, pn = 0; for (const r of rs) for (const e of edges) { pt += pij(x(r * nx + e.i), x(r * nx + e.j), xx(r * nx + e.i, r * nx + e.j)); pn++; }
     out.pTot = pn ? pt / pn : null;
+    { let a = 0, b = 0, c = 0; for (const r of rs) for (const e of edges) { a += x(r * nx + e.i); b += x(r * nx + e.j); c += xx(r * nx + e.i, r * nx + e.j); }
+      out.pairs = { n: edges.length, nr: rs.length, xi: pn ? a / pn : 0, xj: pn ? b / pn : 0, xij: pn ? c / pn : 0, list: edges }; }
     // hardware Z errors on those shared qubits (known from a calibration with the drift off)
     const hw = S.hw || {}, c2 = 8 * (hw.p2 || 0) / 15, pI = hw.pIdle || 0;
     const nC = q => L ? L.anc.filter(a => a.qs.includes(q)).length : 4;
@@ -131,19 +133,28 @@
 
   // ---------------- tab ----------------
   const fmtNs = v => v >= 1000 ? +(v / 1000).toPrecision(3) + ' µs' : Math.round(v) + ' ns';
+  const sci = v => { if (v === null || v === undefined || !isFinite(v)) return '—'; if (v === 0) return '0'; const e = Math.floor(Math.log10(Math.abs(v))), m = v / Math.pow(10, e); return `${m.toFixed(2)}×10<sup>${e}</sup>`; };
+  const n4 = v => (+v).toFixed(4);
+  const style = `<style>
+    #tab-noise .nz-steps { margin: 6px 0 4px; padding-left: 22px; max-width: 980px; }
+    #tab-noise .nz-steps li { margin: 0 0 14px; line-height: 1.55; font-size: 14.5px; }
+    #tab-noise .nz-steps li b.h { display: block; margin-bottom: 2px; }
+    #tab-noise .nz-eq { display: inline-block; font-family: var(--mono, ui-monospace, monospace); font-size: 13.5px; background: var(--neutral); border-radius: 6px; padding: 3px 8px; margin: 4px 0; }
+    #tab-noise .nz-num { display: block; margin-top: 4px; font-size: 13.5px; color: var(--text2); }
+    #tab-noise table.simple td { white-space: nowrap; }
+    #tab-noise .nz-num b { color: var(--text); font-weight: 600; }
+  </style>`;
+
   function render() {
-    let h = `<div class="panel res-top"><div class="row" style="margin:0;flex-wrap:wrap">
+    let h = style + `<div class="panel res-top"><div class="row" style="margin:0;flex-wrap:wrap">
       <button id="nz-setup" class="primary">Set up a characterisation run and run 20,000 shots</button><button id="nz-run">Run 20,000 shots with the Lab settings</button>
       <span class="note" id="nz-msg">${cur ? `Showing: <b>${esc(cur.label)}</b> · ${cur.S.shots.toLocaleString()} shots` : 'No run yet.'}</span></div>
-      <p class="note" style="margin:8px 0 0">A characterisation run keeps your drift strength, memory and hardware errors, puts the drift on every data qubit, independently, for the whole shot, with no decay, so every round looks the same. That is the situation the estimate assumes.</p></div>`;
+      <p class="note" style="margin:8px 0 0">The drift noise in this model is set by two numbers: its <b>strength f</b> (how hard the qubit frequency is pushed) and its <b>memory τc</b> (how long a push lasts). This tab works out both from the detection events alone, the same data a real experiment has, and shows every step with the numbers from your run. The simulation also knows the true values, so each result is checked against them.</p>
+      <p class="note" style="margin:6px 0 0">A characterisation run keeps your strength, memory and hardware errors, and puts the drift on every data qubit, independently, for the whole shot, with no decay. That is the situation the method assumes.</p></div>`;
     if (cur) h += sections(cur.E, cur.S);
-    h += methodSection();
     root.innerHTML = `<div class="viz">${h}</div>`;
     $('nz-run').onclick = () => runLab(20000);
     $('nz-setup').onclick = () => { if (busy) return; const o = SLAB.getInputs(); Object.assign(o, { noisy: Array.from({ length: o.d * o.d }, (_, q) => q), type: 'ou', corr: 'indep', tn: 0, dur: 9000, td: 20000, prop: false }); SLAB.setInputs(o); runLab(20000); };
-    $('nz-mrun').onclick = runCheck; $('nz-mstop').onclick = () => { stopFlag = true; SLAB.stopRun(); };
-    $('nz-mrun').disabled = busy; $('nz-mstop').disabled = !busy;
-    if (check) drawCheck();
   }
   function runLab(n) {
     if (busy) return;
@@ -152,99 +163,95 @@
   }
 
   function sections(E, S) {
-    if (!E) return '<div class="panel"><p class="note">This run has no memory data (it came from an older version). Run again.</p></div>';
-    const tiles = [];
-    const t = (lab, val, sub) => `<div class="stat"><span>${lab}</span><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
-    const usable = E.ou && E.indep && E.rs.length >= 3;
-    if (E.fit && usable) {
-      tiles.push(t('Drift memory τc', E.seen ? `${fmtNs(E.fit.tau)}` : 'not resolved', `true ${fmtNs(E.tc)}${E.seen ? ` · approx. range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}` : ` · ${E.kFrom === 2 ? 'with Willow-level readout errors, our checks needed τc of about 5 µs at 20,000 shots, or about 2 µs at 100,000 shots; not seen' : 'too short or too weak to see (with perfect hardware our checks needed τc of about 1 µs)'} with ${S.shots.toLocaleString()} shots`}`));
-      tiles.push(t('Drift strength f', E.seen ? `${E.fEst.toFixed(0)} kHz` : '—', `true ${E.f.toFixed(0)} kHz`));
+    if (!E) return '<div class="panel"><p class="note">This run has no detection data for this tab (it came from an older version). Run again.</p></div>';
+    const usable = E.ou && E.indep && E.rs.length >= 3 && E.pEst !== null;
+    let h = '';
+    if (!usable) h += `<div class="panel"><p class="look"><b>Note:</b> the method assumes OU drift, independent on each qubit, at constant strength for at least 3 rounds. ${!E.ou ? 'This run uses steady drift: it has no randomness in time, so there is no memory to measure.' : !E.indep ? 'This run uses common-mode drift, which also links different qubits.' : 'This run has too few rounds with the drift fully on.'} Press <b>Set up a characterisation run</b> above.</p></div>`;
+    if (!usable) return h;
+    const T = E.T, seen = !!(E.fit && E.seen), P = E.pairs || { n: 0, nr: 0, xi: 0, xj: 0, xij: 0 };
+    const V = E.pEst ? VofP(E.pEst) : null, Vt = E.pTrue ? VofP(E.pTrue) : null;
+    const fAt = tau => kHz(AofPtau(E.pEst, tau, T));
+    const fLong = V !== null ? Math.sqrt(V) / (2 * Math.PI * T) * 1e6 : null;            // τc ≫ T limit, kHz
+    const deg = v => (Math.sqrt(v) * 180 / Math.PI).toFixed(1);
+    const rsTxt = E.rs.map(r => r + 1).join(', ');
+
+    // ---------- Part 1: strength ----------
+    const fChart = (() => {
+      if (V === null) return '';
+      const pts = []; for (let i = 0; i <= 60; i++) { const tau = 50 * Math.pow(10, i * 3 / 60); pts.push({ x: tau, y: fAt(tau), tip: `If τc = ${fmtNs(tau)}: f = ${fAt(tau).toFixed(1)} kHz` }); }
+      const ser = [{ name: 'f that gives the measured error chance', color: 'var(--s1)', noMarkers: true, pts }];
+      ser.push({ name: `true: τc ${fmtNs(E.tc)}, f ${E.f.toFixed(0)} kHz`, color: 'var(--text2)', noLine: true, pts: [{ x: E.tc, y: E.f, tip: `True values: τc ${fmtNs(E.tc)}, f ${E.f.toFixed(1)} kHz` }] });
+      if (seen) ser.push({ name: `estimate: τc ${fmtNs(E.fit.tau)}, f ${E.fEst.toFixed(0)} kHz`, color: 'var(--s2)', noLine: true, pts: [{ x: E.fit.tau, y: E.fEst, tip: `From detections: τc ${fmtNs(E.fit.tau)}, f ${E.fEst.toFixed(1)} kHz` }] });
+      return lineChart({ series: ser, logX: true, logY: true, xMin: 50, xMax: 50000, xLabel: 'drift memory τc', yLabel: 'drift strength f (kHz, log)', xFmt: v => fmtNs(v), h: 280, aria: 'Drift strength needed for the measured error chance, against τc' });
+    })();
+    h += panel('nz-f', 'Part 1 · How the drift strength f is worked out',
+      'a drifting qubit picks up an extra phase every round. A big enough phase turns into a Z error, and a Z error on a qubit makes the checks around it fire. So we go backwards: check firings, then the error chance, then the phase, then the strength.',
+      `<ol class="nz-steps">
+        <li><b class="h">Use pairs of checks that share one qubit.</b>Two neighbouring X checks share exactly one data qubit. A Z error on that qubit makes <i>both</i> checks fire in the same round; an error anywhere else makes only one of them fire. So when the two checks fire together more often than chance, the extra is caused by the shared qubit.
+          <span class="nz-num">This run: <b>${P.n}</b> such pairs (each shared qubit is drifting), over the steady rounds ${rsTxt || '—'}, ${S.shots.toLocaleString()} shots.</span></li>
+        <li><b class="h">Count how often they fire, alone and together.</b>For each pair, x<sub>i</sub> and x<sub>j</sub> are how often each check fires, and x<sub>ij</sub> how often both fire in the same round. If nothing linked them, x<sub>ij</sub> would equal x<sub>i</sub>·x<sub>j</sub>. The excess gives the chance p that the shared qubit flipped:<br>
+          <span class="nz-eq">p = ½ − ½ √( 1 − 4 (x<sub>ij</sub> − x<sub>i</sub>x<sub>j</sub>) / (1 − 2x<sub>i</sub> − 2x<sub>j</sub> + 4x<sub>ij</sub>) )</span>
+          <span class="nz-num">This run (average over pairs and rounds): x<sub>i</sub> = <b>${fmtPct(P.xi, 2)}</b>, x<sub>j</sub> = <b>${fmtPct(P.xj, 2)}</b>, x<sub>ij</sub> = <b>${fmtPct(P.xij, 3)}</b> against x<sub>i</sub>·x<sub>j</sub> = ${fmtPct(P.xi * P.xj, 3)} by chance. That gives p = <b>${E.pTot !== null ? fmtPct(E.pTot, 2) : '—'}</b> per round.</span></li>
+        <li><b class="h">Take away the hardware errors.</b>Gate and idle errors also put Z errors on that qubit, with a chance p<sub>hw</sub> that is known from a calibration run with no drift. Two flips cancel, so the drift part is:<br>
+          <span class="nz-eq">p<sub>drift</sub> = (p − p<sub>hw</sub>) / (1 − 2p<sub>hw</sub>)</span>
+          <span class="nz-num">This run: p<sub>hw</sub> = <b>${fmtPct(E.pHw, 2)}</b>, so p<sub>drift</sub> = <b>${E.pEst !== null ? fmtPct(E.pEst, 2) : '—'}</b> per qubit per round. The simulation's hidden truth is ${fmtPct(E.pTrue, 2)}.</span></li>
+        <li><b class="h">Turn the error chance into a phase.</b>A phase θ gives a Z error with chance sin²(θ/2). The drift phase in one round is random (Gaussian) with spread V, and averaging over it gives:<br>
+          <span class="nz-eq">p = (1 − e<sup>−V/2</sup>) / 2 &nbsp;⇒&nbsp; V = −2 ln(1 − 2p)</span>
+          <span class="nz-num">This run: V = <b>${V !== null ? V.toFixed(4) : '—'}</b> rad², so the typical phase picked up in one round is √V = <b>${V !== null ? Math.sqrt(V).toFixed(3) : '—'} rad</b> (about ${V !== null ? deg(V) : '—'}°). From the hidden truth: ${Vt !== null ? Math.sqrt(Vt).toFixed(3) : '—'} rad.</span></li>
+        <li><b class="h">Turn the phase into the strength f.</b>The phase is the frequency push added up over one round of length T = ${fmtNs(T)}. For OU drift with strength f (A = 2πf) and memory τc:<br>
+          <span class="nz-eq">V = A² · 2τc² ( T/τc − 1 + e<sup>−T/τc</sup> )</span><br>
+          If the memory is long (τc ≫ T) the push stays the same through the round, V ≈ (2πf·T)², and f ≈ √V / (2πT). If it is short, the push changes sign within a round, the phases partly cancel, and a bigger f is needed for the same phase. So <b>f also needs τc</b>, which comes from Part 2.
+          <span class="nz-num">This run: with long memory f would be <b>${fLong !== null ? fLong.toFixed(1) : '—'} kHz</b>; ${seen ? `with the τc found in Part 2 (${fmtNs(E.fit.tau)}), <b>f = ${E.fEst.toFixed(1)} kHz</b> (true ${E.f.toFixed(1)} kHz).` : `τc could not be found in Part 2, so f is only known to be <b>at least ${fLong !== null ? fLong.toFixed(1) : '—'} kHz</b>, and larger if the memory is short (true ${E.f.toFixed(1)} kHz).`}</span></li>
+      </ol>` +
+      (fChart ? `<p class="look" style="margin-top:6px"><b>The chart:</b> every τc on the curve gives exactly the error chance measured in step 3. Moving along it trades memory for strength. Part 2 decides where on the curve the real noise sits.</p>${fChart}` : ''));
+
+    // ---------- Part 2: memory ----------
+    const ks = E.ks || [], rows = ks.map(k => {
+      const m = E.covD[k], se = E.seD[k], pf = seen && E.predD ? E.predD(E.fit.tau, k) : null, pt = E.predD ? E.predD(E.tc, k) : null;
+      return `<tr><td>${k}</td><td>${sci(m)} ± ${sci(se)}</td><td>${(m / se).toFixed(1)}</td><td>${pf !== null ? sci(pf) : '—'}</td><td>${pt !== null ? sci(pt) : '—'}</td></tr>`;
+    }).join('');
+    let chiChart = '';
+    if (E.fit && E.fit.curve) {
+      const c = E.fit.curve, cap = Math.max(E.fit.chi0 * 1.6, E.fit.chi + 25);
+      const pts = c.filter((r, i) => i % 2 === 0 || r.tau === E.fit.tau).map(r => ({ x: r.tau, y: r.chi <= cap ? r.chi : null, tip: `τc = ${fmtNs(r.tau)}: χ² = ${r.chi.toFixed(1)}` }));
+      const ser = [{ name: 'fit score χ² (lower is better)', color: 'var(--s1)', noMarkers: true, pts }];
+      ser.push({ name: seen ? `best: ${fmtNs(E.fit.tau)}` : `lowest: ${fmtNs(E.fit.tau)} (not significant)`, color: 'var(--s2)', noLine: true, pts: [{ x: E.fit.tau, y: E.fit.chi, tip: `Lowest χ² = ${E.fit.chi.toFixed(1)} at τc = ${fmtNs(E.fit.tau)}` }] });
+      chiChart = lineChart({ series: ser, refY: [{ y: E.fit.chi0, label: `no memory: ${E.fit.chi0.toFixed(1)}` }], logX: true, xMin: 10, xMax: 100000, yMin: 0, yMax: cap, xLabel: 'trial τc', yLabel: 'χ²', xFmt: v => fmtNs(v), h: 280, right: 170, aria: 'Fit score against trial τc' });
     }
-    tiles.push(t('Drift error chance per qubit per round', E.pEst !== null ? fmtPct(E.pEst) : '—', `true ${fmtPct(E.pTrue)}${E.pHw ? ` · hardware part removed: ${fmtPct(E.pHw)}` : ''}`));
-    const dl = E.delay, dn = dl.reduce((a, b) => a + b, 0);
-    tiles.push(t('Seen in the same round', dn ? fmtPct(dl[0] / dn, 1) : '—', `${dn.toLocaleString()} drift errors`));
-    let h = `<div class="stats">${tiles.join('')}</div>`;
-    if (!usable) h += `<div class="panel"><p class="look"><b>Note:</b> the estimate assumes OU drift, independent on each qubit, at constant strength for at least 3 rounds. ${!E.ou ? 'This run uses steady drift: its errors have no randomness in time, so there is no memory to measure.' : !E.indep ? 'This run uses common-mode drift, which also links different qubits.' : 'This run has too few rounds with the drift fully on.'} Press <b>Set up a characterisation run</b> above.</p></div>`;
-    // 1. when the errors hit, and what the checks see
-    const nx = (S.d * S.d - 1) / 2, det = Array.from({ length: NR }, (_, r) => { let s = 0; for (let i = 0; i < nx; i++) s += S.detRC[r * nx + i]; return s / (S.shots * nx); });
-    h += panel('nz-when', '1 · When the drift errors hit',
-      'the hidden truth (blue): how often a drifting qubit gets a Z error in each round. Orange: what the code sees, how often a check fires. Round 1 is shorter (the qubits are first sampled partway into it), so it gets fewer errors. In a characterisation run every later round should look the same.',
-      lineChart({ series: [
-        { name: 'drift errors (hidden)', color: 'var(--s1)', pts: E.whenHit.map((y, r) => ({ x: r + 1, y, tip: `Round ${r + 1}: ${fmtPct(y)} of drifting qubits got a drift Z error` })) },
-        { name: 'checks firing (seen)', color: 'var(--s2)', pts: det.map((y, r) => ({ x: r + 1, y, tip: `Round ${r + 1}: a check fired in ${fmtPct(y)} of shots` })) }],
-        xMin: 0.5, xMax: NR + 0.5, xTicks: [1, 2, 3, 4, 5, 6, 7, 8], xLabel: 'round', yLabel: 'chance per round', pctY: true, h: 260 }));
-    // 2. delay
-    const dRows = [['same round', 0], ['1 round later', 1], ['2 rounds later', 2], ['3 or more rounds later', 3], ['not seen in 8 rounds', 4]].map(([lab, i]) => ({ label: lab, value: dn ? dl[i] / dn : 0, color: i === 0 ? 'var(--s3)' : i === 4 ? 'var(--s2)' : 'var(--s4)', text: dn ? fmtPct(dl[i] / dn, 1) : '—', tip: `${dl[i].toLocaleString()} of ${dn.toLocaleString()} drift errors` }));
-    h += panel('nz-delay', '2 · How quickly the code sees them',
-      'for every hidden drift error: how many rounds until one of the X checks on that qubit fires. Most are seen in the same round. They are seen later when a wrong readout hides the change, or never when a second error on a neighbouring qubit (or the same one, next round) cancels it first.',
-      barChart({ rows: dRows, pct: true, max: 1, left: 180 }));
-    // 3. memory
-    const FLOOR = 1e-3, clip = v => v !== null && v >= FLOOR ? v : null;
-    // points that are not at least 2 standard errors above zero are noise: leave them out
-    const norm = (obj, k0, se) => { const v0 = obj[k0]; return v0 > 0 ? k => obj[k] > 0 && (!se || !se[k] || obj[k] > 2 * se[k]) ? clip(obj[k] / v0) : null : () => null; };
-    const k0 = E.kFrom === 1 ? 1 : 2, ser = [];
-    if (Object.keys(E.covT).length) { const n = norm(E.covT, k0, E.seT); ser.push({ name: 'errors on one qubit (hidden)', color: 'var(--s1)', pts: Object.keys(E.covT).map(Number).map(k => ({ x: k, y: n(k), tip: `Same qubit, ${k} round${k > 1 ? 's' : ''} apart: covariance ${E.covT[k].toExponential(2)}` })) }); }
-    if (E.ou) { const n = norm(E.covTheory, k0); ser.push({ name: `OU theory, true τc ${fmtNs(E.tc)}`, color: 'var(--text2)', dash: true, noMarkers: true, pts: Object.keys(E.covTheory).map(Number).map(k => ({ x: k, y: n(k) })) }); }
-    { const n = norm(E.covD, k0, E.seD); ser.push({ name: 'one check (seen)', color: 'var(--s2)', pts: E.ks.map(k => ({ x: k, y: n(k), tip: `Same check, ${k} rounds apart: covariance ${E.covD[k].toExponential(2)} ± ${E.seD[k].toExponential(1)}` })) }); }
-    if (E.fit && E.seen && E.predD) { const g = k => E.predD(E.fit.tau, k); ser.push({ name: `fit from detections, τc ${fmtNs(E.fit.tau)}`, color: 'var(--s3)', dash: true, noMarkers: true, pts: [1, 2, 3, 4, 5, 6, 7].map(k => ({ x: k, y: clip(g(k) / g(k0)) })) }); }
-    h += panel('nz-mem', '3 · How long the memory lasts',
-      `how much an error (or a detection) k rounds later is linked to one now, relative to ${k0} round${k0 > 1 ? 's' : ''} apart. A slow fall means long memory. Theory: the errors forget about twice as fast as the drift itself (their link falls like e<sup>−2t/τc</sup> for weak drift), because the error chance depends on the square of the phase.${E.kFrom === 2 ? ' One round apart is left out for the checks: wrong readouts make a check fire in two rounds in a row.' : ''}`,
-      lineChart({ series: ser, logY: true, xMin: 0.5, xMax: NR - 0.5, xTicks: [1, 2, 3, 4, 5, 6, 7], xLabel: 'rounds apart', yLabel: 'relative link (log)', yMin: FLOOR, h: 300 }) +
-      `<p class="note">Points less than two standard errors above zero are left out, and the plot stops at a thousandth of the reference link.</p>` +
-      `<p class="note">${E.seen ? `The checks show memory beyond one round: fitted τc = ${fmtNs(E.fit.tau)} (fit range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}; in our checks, repeat runs of 20,000 shots spread by about ±10%, a bit more than this range); the hidden errors alone give ${E.fitT ? fmtNs(E.fitT.tau) : '—'}; true ${fmtNs(E.tc)}.` : `The links ${E.kFrom === 2 ? '2 or more rounds' : '1 or more rounds'} apart do not stand out from the noise (a memory model beats "no memory" by Δχ² = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}, below the 9 needed), so the memory is too short or too weak to measure with ${S.shots.toLocaleString()} shots.`}</p>`);
-    // 4. streaks
-    const st = E.streak, sn = st.reduce((a, b) => a + b, 0);
-    h += panel('nz-streak', '4 · Streaks on one qubit',
-      'runs of rounds in a row in which the same qubit got a drift error. Two in a row cancel each other on that qubit (Z twice is no error), and the code sees them as a short-lived change.',
-      barChart({ rows: st.slice(1).map((c, i) => ({ label: `${i + 1} round${i ? 's' : ''} in a row`, value: sn ? c / sn : 0, color: 'var(--s1)', text: sn ? fmtPct(c / sn, 2) : '—', tip: `${c.toLocaleString()} runs` })).filter((r, i) => i < 4 || st[i + 1]), pct: true, left: 160 }));
+    h += panel('nz-tau', 'Part 2 · How the drift memory τc is worked out',
+      'if the drift remembers, a qubit that got an error in one round is more likely to get one again a few rounds later, so the checks around it fire again too. We measure that link for each gap of k rounds, and find the τc whose predicted links match it.',
+      `<ol class="nz-steps">
+        <li><b class="h">Measure the link between rounds.</b>For each X check, compare round r with round r + k: how often it fires in both, minus what chance alone would give.<br>
+          <span class="nz-eq">L<sub>k</sub> = P(fires in r and in r+k) − P(fires in r) · P(fires in r+k)</span><br>
+          This is averaged over all X checks and all steady rounds. With no memory, L<sub>k</sub> = 0.
+          ${E.kFrom === 2 ? `<span class="nz-num">Gap k = 1 is <b>left out</b> in this run: a wrong readout makes a check fire in two rounds in a row, which would look like memory. Gaps ${ks.join(', ')} are used.</span>` : `<span class="nz-num">This run has no readout errors, so gaps ${ks.join(', ')} are used.</span>`}</li>
+        <li><b class="h">Predict the link for a trial τc.</b>For a trial τc, Part 1 step 5 gives the f that matches the measured error chance. With those, the drift phases k rounds apart are linked by<br>
+          <span class="nz-eq">C<sub>k</sub> = A² τc² (1 − e<sup>−T/τc</sup>)² e<sup>−(k−1)T/τc</sup></span><br>
+          and the Z errors on one qubit by ¼ e<sup>−V</sup>(cosh C<sub>k</sub> − 1). This falls like e<sup>−2kT/τc</sup>: errors forget twice as fast as the drift, because the error chance depends on the square of the phase. Adding up the qubits of each check (and the readout errors) turns this into a predicted L<sub>k</sub>.</li>
+        <li><b class="h">Score every trial τc.</b>We try 401 values of τc from 10 ns to 100 µs, and score each by how far its predictions are from the measured links, in units of their statistical error:<br>
+          <span class="nz-eq">χ² = Σ<sub>k</sub> ( (L<sub>k</sub> measured − L<sub>k</sub> predicted) / error<sub>k</sub> )²</span><br>
+          The τc with the lowest χ² is the estimate. The values within 1 of the lowest χ² give its range.
+          <span class="nz-num">${E.fit ? `This run: lowest χ² = <b>${E.fit.chi.toFixed(1)}</b> at τc = <b>${fmtNs(E.fit.tau)}</b> (range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}).` : 'This run: no fit (not enough usable rounds).'}</span></li>
+        <li><b class="h">Check that the memory is real.</b>"No memory" predicts L<sub>k</sub> = 0 for every gap. The memory counts as found only if the best τc beats it by Δχ² ≥ 9 (about three standard deviations) and is not stuck at the end of the range tried.
+          <span class="nz-num">${E.fit ? `This run: χ² with no memory = ${E.fit.chi0.toFixed(1)}, so Δχ² = <b>${E.fit.dchi.toFixed(1)}</b>. ${seen ? `<b>The memory is found.</b>` : `<b>Not enough:</b> the links are too small next to their statistical error, so τc is not resolved.`}` : ''}</span></li>
+      </ol>
+      <div class="two res-two"><div>${chiChart}<p class="note">The dip is where the predicted links match the measured ones. A flat curve that joins the "no memory" line on the left means short memory cannot be told apart from none.</p></div>
+      <div class="tw"><table class="simple"><tr><th>gap k</th><th>measured L<sub>k</sub></th><th>measured / error</th><th>predicted at the estimate</th><th>predicted at the true τc</th></tr>${rows}</table>
+      <p class="note">"measured / error" says how many standard errors a link is above zero. Links below about 2 are lost in the statistical noise.</p></div></div>`);
+
+    // ---------- Part 3: what the run tells you ----------
+    const tile = (lab, val, sub) => `<div class="stat"><span>${lab}</span><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+    const tiles = [
+      tile('Drift error chance per round', E.pEst !== null ? fmtPct(E.pEst, 2) : '—', `true ${fmtPct(E.pTrue, 2)}`),
+      tile('Drift memory τc', seen ? fmtNs(E.fit.tau) : 'not resolved', `true ${fmtNs(E.tc)}${seen ? ` · range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}` : ''}`),
+      tile('Drift strength f', seen ? `${E.fEst.toFixed(0)} kHz` : fLong !== null ? `≥ ${fLong.toFixed(0)} kHz` : '—', `true ${E.f.toFixed(0)} kHz`)];
+    const why = seen
+      ? `Both numbers that define the noise came back from the detections alone. τc is within ${Math.abs(E.fit.tau / E.tc - 1) * 100 < 1 ? '1' : (Math.abs(E.fit.tau / E.tc - 1) * 100).toFixed(0)}% of the true value and f within ${Math.abs(E.fEst - E.f).toFixed(1)} kHz. With these two numbers you can rebuild noise with the same statistics. Repeat runs of 20,000 shots spread by about ±10% in τc.`
+      : `The error chance came back, but the memory did not. The links between rounds are below the statistical noise (Δχ² = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}, 9 needed). ${E.kFrom === 2 ? 'Readout errors make this harder: gap 1, the strongest link, cannot be used.' : ''} To see shorter memory, run more shots.`;
+    h += panel('nz-sum', 'Part 3 · What this run tells you', 'the estimates next to the true values.',
+      `<div class="stats">${tiles.join('')}</div><p class="look" style="margin-top:10px">${why}</p>
+       <p class="note">From our own tests at d = 3 with a 3% drift error chance per round, the shortest memory that can be found is about 1 µs with perfect hardware (20,000 shots). With Willow-level hardware errors it is about 5 µs at 20,000 shots, or about 2 µs at 100,000 shots.</p>`);
     return h;
-  }
-  // ---------------- check the method over a range of τc ----------------
-  function methodSection() {
-    return panel('nz-check', '5 · Does the method work? Estimated against true τc',
-      'each point is a separate characterisation run with a different true drift memory; the strength is set so every run has the same error chance per round. Points on the diagonal mean the detections alone recover the true memory.',
-      `<div class="row" style="margin-top:0;gap:8px;flex-wrap:wrap"><label for="nz-mv">True τc values (ns)</label><input class="txt" id="nz-mv" value="250, 500, 1000, 2000, 5000" style="width:220px">
-        <label for="nz-mp">Error chance per round</label><input type="number" id="nz-mp" value="3" min="0.5" max="15" step="0.5" style="width:70px"> %
-        <label for="nz-mn">Shots per run</label><input type="number" id="nz-mn" value="20000" min="2000" max="20000" step="1000">
-        <button id="nz-mrun" class="primary">Run the check</button><button id="nz-mstop" disabled>Stop</button></div>
-       <p class="note" id="nz-mmsg">Uses d and the hardware errors from the Lab tab; the drift goes on every data qubit for the whole shot. Your Lab settings are put back afterwards.</p><div id="nz-mbox"></div>`);
-  }
-  function runOnce(inp, n, onProg) {
-    return new Promise(resolve => {
-      SLAB.setInputs(inp);
-      let lastT = Date.now(), finished = false;
-      const watch = setInterval(() => { if (finished) return clearInterval(watch); if (stopFlag || Date.now() - lastT > 8000) { finished = true; clearInterval(watch); SLAB.stopRun(); resolve(null); } }, 500);
-      SLAB.computeStats(n, false, done => { lastT = Date.now(); onProg && onProg(done); }, sum => { finished = true; clearInterval(watch); resolve(sum); });
-    });
-  }
-  async function runCheck() {
-    if (busy) return;
-    const taus = $('nz-mv').value.split(/[,\s]+/).map(Number).filter(v => v > 0), pt = Math.min(0.15, Math.max(0.005, +$('nz-mp').value / 100)), n = Math.max(2000, Math.min(20000, Math.round(+$('nz-mn').value)));
-    const orig = SLAB.getInputs(); busy = true; stopFlag = false; render(); check = { pt, pts: [] };
-    const fEl = $('sl-f'); const step0 = fEl.step, max0 = fEl.max; fEl.step = 'any'; fEl.max = 50;
-    for (let i = 0; i < taus.length && !stopFlag; i++) {
-      const tau = taus[i], T = Math.max(orig.T, orig.reset + 2 * orig.h + 4 * orig.cnot + orig.ro), fMHz = AofPtau(pt, tau, T) / (2 * Math.PI) * 1e3;
-      const inp = Object.assign(JSON.parse(JSON.stringify(orig)), { noisy: Array.from({ length: orig.d * orig.d }, (_, q) => q), type: 'ou', corr: 'indep', tc: tau, f_MHz: fMHz, tn: 0, dur: 9000, td: 20000, prop: false });
-      const S = await runOnce(inp, n, done => { $('nz-mmsg').textContent = `Run ${i + 1} of ${taus.length} (τc = ${tau} ns, f = ${(fMHz * 1000).toFixed(0)} kHz): ${done.toLocaleString()} / ${n.toLocaleString()} shots…`; });
-      if (!S) break;
-      const E = estimate(S, SLAB.lattice());
-      check.pts.push({ tau, f: fMHz * 1000, E }); drawCheck();
-    }
-    fEl.step = step0; fEl.max = max0;
-    SLAB.setInputs(orig); busy = false;
-    $('nz-mrun').disabled = false; $('nz-mstop').disabled = true;
-    $('nz-mmsg').textContent = stopFlag ? 'Stopped.' : `Done. Your Lab settings are back as they were.`;
-  }
-  function drawCheck() {
-    const box = $('nz-mbox'); if (!box || !check || !check.pts.length) return;
-    const P = check.pts.filter(p => p.E && p.E.fit);
-    const est = P.map(p => ({ x: p.tau, y: p.E.seen ? p.E.fit.tau : null, lo: p.E.fit.lo, hi: p.E.fit.hi, tip: `true τc ${fmtNs(p.tau)}: estimated ${p.E.seen ? fmtNs(p.E.fit.tau) + ` (${fmtNs(p.E.fit.lo)} to ${fmtNs(p.E.fit.hi)})` : 'not visible'}` }));
-    const lo = Math.min(...P.map(p => p.tau)) / 2, hi = Math.max(...P.map(p => p.tau)) * 2;
-    const chart = lineChart({ series: [{ name: 'perfect estimate', color: 'var(--text2)', dash: true, noMarkers: true, pts: [{ x: lo, y: lo }, { x: hi, y: hi }] }, { name: 'from detections', color: 'var(--s2)', noLine: true, pts: est }],
-      logX: true, logY: true, xMin: lo, xMax: hi, yMin: lo, yMax: hi, xLabel: 'true τc (ns)', yLabel: 'estimated τc (ns)', xFmt: v => fmtNs(v) });
-    box.innerHTML = `<div class="two res-two"><div>${chart}</div><div class="tw"><table class="simple"><tr><th>true τc</th><th>f</th><th>estimated τc</th><th>estimated f</th><th>error chance (true / estimated)</th></tr>${check.pts.map(p => { const E = p.E; return `<tr><td>${fmtNs(p.tau)}</td><td>${p.f.toFixed(0)} kHz</td><td>${E && E.fit && E.seen ? `${fmtNs(E.fit.tau)}<br><span class="note">${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}</span>` : 'not visible'}</td><td>${E && E.fit && E.seen ? E.fEst.toFixed(0) + ' kHz' : '—'}</td><td>${E ? `${fmtPct(E.pTrue)} / ${fmtPct(E.pEst)}` : '—'}</td></tr>`; }).join('')}</table></div></div>
-      <div class="row"><button id="nz-csv">Download (CSV)</button></div>`;
-    $('nz-csv').onclick = () => download('noise_from_detections_check.csv', ['true_tau_c_ns,f_kHz,est_tau_c_ns,est_low_ns,est_high_ns,memory_visible,est_f_kHz,p_true,p_est', ...check.pts.map(p => { const E = p.E; return [p.tau, p.f.toFixed(1), E && E.fit ? E.fit.tau.toFixed(0) : '', E && E.fit ? E.fit.lo.toFixed(0) : '', E && E.fit ? E.fit.hi.toFixed(0) : '', E ? E.seen : '', E && E.fEst ? E.fEst.toFixed(1) : '', E ? E.pTrue : '', E ? E.pEst : ''].join(','); })].join('\n'));
   }
 
   document.addEventListener('slab:stats', e => {
@@ -254,6 +261,6 @@
     render();
   });
   const tabBtn = document.getElementById('tabbtn-noise');
-  if (tabBtn) tabBtn.addEventListener('click', () => { if (!cur && !busy && !/Running/.test($('sl-stats').innerText)) { runLab(20000); $('nz-msg').textContent = 'No run yet, so running 20,000 shots with the Lab settings…'; } });
+  if (tabBtn) tabBtn.addEventListener('click', () => { if (!cur && !busy && !/Running/.test($('sl-stats').innerText)) { $('nz-setup').click(); $('nz-msg').textContent = 'No run yet, so running a characterisation run of 20,000 shots…'; } });
   render();
 })();
