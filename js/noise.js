@@ -332,13 +332,18 @@
     return h;
   }
 
+  function sourceText(c) {
+    const when = c.savedAt ? new Date(c.savedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    return c.source === 'default' ? `the site's saved default run${when ? ', ' + when : ''}` : c.source === 'local' ? `your last run in this browser${when ? ', ' + when : ''}` : 'new run, saved in this browser';
+  }
   function render() {
     let h = style + `<div class="nz-paper"><div class="panel res-top">
       <h3 class="nz-h">Noise characterization from detection events</h3>
       <p class="nz-sub">The drift model has two parameters: the amplitude \\(f\\) of the frequency shift and its correlation time \\(\\tau_c\\). This tab estimates both from the detection events alone, the only data available in an experiment, and compares the estimates with the values used in the simulation.</p>
       <div class="row" style="margin:0;flex-wrap:wrap">
         <button id="nz-setup" class="primary">Characterization run (20,000 shots)</button><button id="nz-run">Run with the Lab settings (20,000 shots)</button>
-        <span class="note" id="nz-msg">${cur ? `Showing: <b>${esc(cur.label)}</b> · ${cur.S.shots.toLocaleString()} shots` : 'No run yet.'}</span></div>
+        <span class="note" id="nz-msg">${cur ? `Showing: <b>${esc(cur.label)}</b> · ${cur.S.shots.toLocaleString()} shots · ${sourceText(cur)}` : 'Loading the saved run…'}</span></div>
+      ${cur ? `<div class="row" style="margin:8px 0 0;flex-wrap:wrap">${cur.source !== 'default' ? '<button id="nz-show-default">Show the default run</button>' : ''}<button id="nz-save-default">Download this run as the site default</button><span class="note">The downloaded file replaces <code>data/noise-default-run.json</code> on the site.</span></div>` : ''}
       <p class="note" style="margin:8px 0 0">A characterization run keeps the amplitude, correlation time and hardware errors set in the Lab tab, and applies independent OU drift to every data qubit for the whole shot without decay. These are the conditions the estimator assumes.</p></div>`;
     if (cur) h += sections(cur.E, cur.S);
     h += '</div>';
@@ -348,6 +353,8 @@
     wireRecord();
     if (window.NZANIM && cur && cur.E && $('nz-anim-host')) NZANIM.attach($('nz-anim-host'), { key: cur, E: cur.E, inputs: cur.inputs, paramsFor });
     $('nz-run').onclick = () => runLab(20000);
+    if ($('nz-show-default')) $('nz-show-default').onclick = () => { loadDefault(); };
+    if ($('nz-save-default')) $('nz-save-default').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(cur)], { type: 'application/json' })); a.download = 'noise-default-run.json'; a.click(); URL.revokeObjectURL(a.href); };
     $('nz-setup').onclick = () => { if (busy) return; const o = SLAB.getInputs(); Object.assign(o, { noisy: Array.from({ length: o.d * o.d }, (_, q) => q), type: 'ou', corr: 'indep', tn: 0, dur: 9000, td: 20000, prop: false }); SLAB.setInputs(o); runLab(20000); };
   }
   function runLab(n) {
@@ -465,14 +472,39 @@
     return h;
   }
 
+  // ---------------- saved runs ----------------
+  // A run is stored as { version, savedAt, label, inputs, S } (S = the Lab's run statistics, typed arrays as plain arrays).
+  // The site ships a default run (data/noise-default-run.json); a visitor's own last run is kept in their browser.
+  const LS_KEY = 'surface-lab-noise-last-run-v1', DEFAULT_URL = 'data/noise-default-run.json';
+  const labelOf = S => `d=${S.d}, τc ${S.timing ? S.timing.tc : '?'} ns, ${S.timing ? Math.round(S.timing.fMHz * 1000) : '?'} kHz${S.timing && S.timing.type !== 'ou' ? ' steady' : ''}`;
+  const serialize = c => JSON.stringify({ version: 1, savedAt: c.savedAt || new Date().toISOString(), label: c.label, inputs: c.inputs, S: c.S }, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : v);
+  function loadRun(obj, source) {
+    if (!obj || !obj.S || !obj.inputs) return false;
+    if (SLAB.lattice().d !== obj.S.d) SLAB.setInputs(Object.assign(SLAB.getInputs(), { d: obj.S.d }));
+    rc = null; rcView = { shot: 0, q: null };
+    cur = { inputs: obj.inputs, S: obj.S, label: obj.label || labelOf(obj.S), savedAt: obj.savedAt, source, E: estimate(obj.S, SLAB.lattice()) };
+    render(); return true;
+  }
+  function loadDefault() {
+    return fetch(DEFAULT_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(o => loadRun(o, 'default')).catch(() => false);
+  }
+  function loadInitial() {
+    let o = null; try { const t = localStorage.getItem(LS_KEY); if (t) o = JSON.parse(t); } catch (e) { o = null; }
+    if (o && loadRun(o, 'local')) return;
+    loadDefault().then(ok => { if (!ok && !cur) { const m = $('nz-msg'); if (m) m.textContent = 'No saved run is available. Press a run button above.'; } });
+  }
+  window.NZRUNS = { loadDefault, serialize: () => cur && serialize(cur) };
+
   document.addEventListener('slab:stats', e => {
     if (busy) return;
     const d = e.detail;
     rc = null; rcView = { shot: 0, q: null };
-    cur = { inputs: SLAB.getInputs(), S: d.S, label: `d=${d.S.d}, τc ${d.S.timing ? d.S.timing.tc : '?'} ns, ${d.S.timing ? Math.round(d.S.timing.fMHz * 1000) : '?'} kHz${d.S.timing && d.S.timing.type !== 'ou' ? ' steady' : ''}`, E: estimate(d.S, SLAB.lattice()) };
+    cur = { inputs: SLAB.getInputs(), S: d.S, label: labelOf(d.S), savedAt: new Date().toISOString(), source: 'new', E: estimate(d.S, SLAB.lattice()) };
+    try { localStorage.setItem(LS_KEY, serialize(cur)); } catch (err) { /* storage full or unavailable: keep it in memory only */ }
     render();
   });
   const tabBtn = document.getElementById('tabbtn-noise');
-  if (tabBtn) tabBtn.addEventListener('click', () => { if (!cur && !busy && !/Running/.test($('sl-stats').innerText)) { $('nz-setup').click(); $('nz-msg').textContent = 'No run yet: starting a characterization run of 20,000 shots…'; } });
+  let initDone = false;
+  if (tabBtn) tabBtn.addEventListener('click', () => { if (!initDone && !cur && !busy) { initDone = true; loadInitial(); } });
   render();
 })();
