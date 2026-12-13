@@ -18,11 +18,11 @@ error correction, and whether a decoder can use that memory to reduce logical er
 
 ## Results so far (simulation)
 
-- With the number of drift errors held fixed, the suppression factor Λ does not change with the correlation time of
-  independent qubit drift (Λ = 1.25 to 1.29 strong drift, 1.81 to 1.97 weak drift); longer memory even lowers the
-  logical error rate slightly.
-- The drift's correlation time and amplitude can be estimated from detection events alone: within 10% and 2 kHz,
-  from 2 µs up with Willow-level errors and 100,000 shots, from 1 µs up with perfect hardware.
+- **Main result:** the drift's correlation time and amplitude can be estimated from detection events alone, with no
+  separate calibration: within 10% and 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots, from 1 µs up
+  with perfect hardware. No false detections in 30 memoryless runs.
+- Preliminary: a logical-error comparison across correlation times (distance 3 and 5) shows no clear effect so far;
+  it is being repeated with a memoryless control before drawing conclusions.
 
 Details and limitations: [research summary, section 4](https://d51ngh.github.io/MS-thesis/report.html#results).
 
