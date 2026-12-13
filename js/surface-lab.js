@@ -415,18 +415,21 @@
   // Phase only matters at the sample times, so each qubit's cumulative phase Θ(t) is computed once
   // and every round is handled as an event:
   //   Δθ_r = Θ(sample_r) − Θ(sample_{r−1}) → Z error with P = sin²(Δθ_r/2) at readout → X syndromes.
-  function shot(p, record) {
+  function shot(p, record, wantTrace) {
     const N = p.N, nq = p.d * p.d, act = p.active, XA = L.X, nx = XA.length, S = p.s, T = p.T;
     // theta[q]: full per-ns Θ (animation and steady noise); thS[q][r]: Θ at round r's sample time.
     const theta = [], thS = [], shiftC = p.maxH * p.hop + 1;
+    let traces = null;
     if (p.type !== 'ou') for (const q of act) theta[q] = p.theta[q];
     else if (record) {
       if (p.corr === 'common') { const xi = ou(N + shiftC + 1, p.tc); for (const q of act) theta[q] = integrate(p, q, xi, shiftC - p.hq[q] * p.hop); }
       else for (const q of act) { const w = p.win[q]; theta[q] = integrate(p, q, ou(w.t1 - w.t0, p.tc), -w.t0); }
     } else {
       const step = ouStep(p);
-      if (p.corr === 'common') { const c = coarseOU(N + shiftC + 1, p.tc, step); for (const q of act) thS[q] = fastTheta(p, q, c, shiftC - p.hq[q] * p.hop, step); }
-      else for (const q of act) { const w = p.win[q]; thS[q] = fastTheta(p, q, coarseOU(Math.max(0, w.t1 - w.t0), p.tc, step), -w.t0, step); }
+      // wantTrace: keep each qubit's coarse OU samples, so the drift δω(t) of this exact shot can be redrawn
+      if (wantTrace) traces = { step };
+      if (p.corr === 'common') { const c = coarseOU(N + shiftC + 1, p.tc, step); for (const q of act) { const off = shiftC - p.hq[q] * p.hop; thS[q] = fastTheta(p, q, c, off, step); if (traces) traces[q] = { c, off }; } }
+      else for (const q of act) { const w = p.win[q], c = coarseOU(Math.max(0, w.t1 - w.t0), p.tc, step); thS[q] = fastTheta(p, q, c, -w.t0, step); if (traces) traces[q] = { c, off: -w.t0 }; }
     }
     for (const q of act) if (!thS[q]) { thS[q] = new Float64Array(NR); for (let r = 0; r < NR; r++) thS[q][r] = theta[q][r * T + p.sTc[q]]; }
     const base = new Uint8Array(nq), prevS = new Float64Array(nq);
@@ -501,7 +504,7 @@
         }
       }
     }
-    return { s, d, flips, gflips, dflips, merr, nM, nG, nH, src: [nDr, nGt, nId, nHq, nAM, nAZ], hookHits, check, phases, first, ang, dw, dec, logical, fail: logical[NR - 1] };
+    return { s, d, flips, gflips, dflips, merr, nM, nG, nH, src: [nDr, nGt, nId, nHq, nAM, nAZ], hookHits, check, phases, sampled, traces, first, ang, dw, dec, logical, fail: logical[NR - 1] };
   }
 
   // ---------------- state & drawing ----------------
@@ -729,7 +732,12 @@
   // ---------------- many shots ----------------
   let hist = null, selShot = 0, runId = 0;
   // Run SHOTS shots in chunks and summarise them.
-  function computeStats(SHOTS, keepRecs, onProgress, onDone) {
+  // Seeded random numbers: shot i of a run uses mulberry32(seed + i), so every shot of a run can be regenerated
+  // exactly from the run's seed (the Noise characterization tab replays a run's own shots this way).
+  const mulberry = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  function seededShot(pp, seed, record, wantTrace) { const R0 = Math.random; Math.random = mulberry(seed); try { return shot(pp, record, wantTrace); } finally { Math.random = R0; } }
+  function computeStats(SHOTS, keepRecs, onProgress, onDone, seedIn) {
+    const seed0 = seedIn !== undefined ? seedIn >>> 0 : (Math.floor(Math.random() * 2147483647) >>> 0);
     const id = ++runId, nx = L.X.length, nq = D * D, recs = [];
     const lat = [], byRound = Array(NR).fill(0), evRound = Array(NR).fill(0), ancAny = Array(nx).fill(0), ancEv = Array(nx).fill(0), zRate = Array(nq).fill(0);
     let det = 0, done = 0, fails = 0, zShots = 0, mTot = 0, gTot = 0, hTot = 0;
@@ -745,7 +753,7 @@
       if (id !== runId) return;
       const end = Math.min(SHOTS, done + 100);
       for (; done < end; done++) {
-        const o = shot(p, false);
+        const o = seededShot(p, seed0 + done, false);
         const seen = new Uint8Array(nx);
         const evk = [];
         o.d.forEach((dd, r) => { let n = 0; for (let i = 0; i < nx; i++) if (dd[i]) { n++; ancEv[i]++; seen[i] = 1; evk.push(r * nx + i); } if (n) byRound[r]++; evRound[r] += n; });
@@ -781,6 +789,7 @@
       const hist = Array(NR + 1).fill(0);                         // latency histogram, one bin per cycle
       lat.forEach(v => hist[Math.min(NR, Math.floor(v / p.T))]++);
       onDone({
+        seed: seed0,
         shots: SHOTS, d: D, rounds: NR, det, fails, zShots,
         latMean: lat.length ? lat.reduce((a, b) => a + b, 0) / lat.length : null, latMed: lat.length ? lat[Math.floor(lat.length / 2)] : null,
         latHistPerCycle: hist, byRound, evRound, logR, ancAny, ancEv, zRate,
@@ -1010,7 +1019,7 @@
   $('ou-q').onchange = () => { $('ou-q').dataset.auto = '0'; renderOU(); document.dispatchEvent(new Event('slab:shot')); };
   $('ou-new').onclick = () => { stop(); newShot(); };
   // Tabs: Lab, Results, OU noise, Model. Links with data-goto="<tab>" switch tabs too.
-  const TABS = ['lab', 'results', 'noise', 'ou', 'model'];
+  const TABS = ['lab', 'results', 'noise', 'summary', 'ou', 'model'];
   function showTab(name) {
     TABS.forEach(n => { $('tab-' + n).hidden = n !== name; });
     document.querySelectorAll('.tabs button').forEach(b2 => { const on = b2.dataset.tab === name; b2.classList.toggle('on', on); b2.setAttribute('aria-selected', on); });
@@ -1156,5 +1165,5 @@
   requestAnimationFrame(ts => { last = ts; loop(ts); });
 
   // Exposed for automated tests.
-  window.SLAB = { P, shot, env, decodeRound, decodeST, computeStats, getInputs, setInputs, showTab, NR, stopRun: () => { runId++; }, lattice: () => L, current: () => ({ p, cur, L, D, q: +$('ou-q').value }), setSel: a => { sel = a.slice(); selChanged(); }, getSel: () => sel.slice() };
+  window.SLAB = { P, shot, seededShot, env, decodeRound, decodeST, computeStats, getInputs, setInputs, showTab, NR, stopRun: () => { runId++; }, lattice: () => L, current: () => ({ p, cur, L, D, q: +$('ou-q').value }), setSel: a => { sel = a.slice(); selChanged(); }, getSel: () => sel.slice() };
 })();

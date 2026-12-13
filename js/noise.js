@@ -241,7 +241,7 @@
     const fHalf = AofPtau(E.pTrue, E.tc / 2, E.T) / (2 * Math.PI) * 1e3;   // MHz: same error probability, half the memory
     try { pT = paramsFor(base, E.tc, base.f_MHz); pR = paramsFor(base, E.fit.tau, E.fEst / 1000); pH = paramsFor(base, E.tc / 2, fHalf); }
     finally { SLAB.setInputs(saved); }
-    const nq = pT.d * pT.d, act = pT.active, R0 = Math.random, seed0 = 1000;
+    const nq = pT.d * pT.d, act = pT.active, R0 = Math.random, own = cur.S.seed !== undefined, seed0 = own ? cur.S.seed : 1000;
     const flat = sh => { const a = []; sh.d.forEach(row => { for (let i = 0; i < row.length; i++) a.push(row[i] ? 1 : 0); }); return a; };
     const zf = sh => { const a = []; sh.dflips.forEach(row => { for (const q of act) a.push(row[q] ? 1 : 0); }); return a; };
     const mk = () => ({ sxy: 0, sxx: 0, syy: 0, sx: 0, sy: 0, n: 0, sdd: 0, zI: 0, zU: 0, dI: 0, dU: 0, same: 0, logic: 0 });
@@ -265,7 +265,7 @@
     } finally { Math.random = R0; busy = false; }
     const sum = c => { const mx = c.sx / c.n, my = c.sy / c.n, cov = c.sxy / c.n - mx * my, vx = c.sxx / c.n - mx * mx, vy = c.syy / c.n - my * my;
       return { corr: cov / Math.sqrt(vx * vy), rmsA: Math.sqrt(c.sxx / c.n), rmsB: Math.sqrt(c.syy / c.n), rmsD: Math.sqrt(c.sdd / c.n), zJ: c.zU ? c.zI / c.zU : 1, dJ: c.dU ? c.dI / c.dU : 1, same: c.same / RC_SHOTS, logic: c.logic / RC_SHOTS }; };
-    rc = { shots: RC_SHOTS, act, nx: SLAB.lattice().X.length, names: SLAB.lattice().X.map(a => a.name), tauR: E.fit.tau, fR: E.fEst, rebuilt: sum(acc.rebuilt), half: sum(acc.half), unrelated: sum(acc.unrelated), keep };
+    rc = { shots: RC_SHOTS, own, act, nx: SLAB.lattice().X.length, names: SLAB.lattice().X.map(a => a.name), tauR: E.fit.tau, fR: E.fEst, rebuilt: sum(acc.rebuilt), half: sum(acc.half), unrelated: sum(acc.unrelated), keep };
     if (rcView.q === null || !act.includes(rcView.q)) rcView.q = act.includes(4) ? 4 : act[0];
     render();
   }
@@ -293,7 +293,7 @@
   function reconSection(E) {
     let h = `<div class="panel nz-body"><h3 class="nz-h">3 · Reconstruction check</h3>
       <p class="nz-sub">Does noise rebuilt from the estimates reproduce the original, round by round?</p>
-      <p>The estimates \\(\\hat\\tau_c\\) and \\(\\hat f\\) define a rebuilt drift. Each shot is replayed twice with the <b>same random numbers</b>: once with the true drift (\\(\\tau_c\\), \\(f\\)) and once with the rebuilt drift (\\(\\hat\\tau_c\\), \\(\\hat f\\)). Any difference between the two therefore comes from the parameters alone. As a reference, each shot is also run with the true drift and <b>different</b> random numbers, which shows how far apart two unrelated realizations of the same noise are. This replay is possible only in simulation; in an experiment the noise cannot be repeated.</p>
+      <p>The estimates \\(\\hat\\tau_c\\) and \\(\\hat f\\) define a rebuilt drift. ${cur.S.seed !== undefined ? `Every shot of this run was generated from a recorded seed (${cur.S.seed}), so its shots can be regenerated exactly. The first ${RC_SHOTS.toLocaleString()} shots <b>of this run</b>, with the true drift that produced its detection events, are compared with the same shots replayed with the rebuilt drift (\\(\\hat\\tau_c\\), \\(\\hat f\\)), using the <b>same random numbers</b>.` : `This run has no recorded seed, so ${RC_SHOTS.toLocaleString()} new shots are generated with the true drift and replayed with the rebuilt drift (\\(\\hat\\tau_c\\), \\(\\hat f\\)), using the <b>same random numbers</b>.`} Any difference between the two therefore comes from the parameters alone. As a reference, each shot is also run with the true drift and <b>different</b> random numbers, which shows how far apart two unrelated realizations of the same noise are. This replay is possible only in simulation; in an experiment the noise cannot be repeated.</p>
       <p>Events are compared by their overlap: of the events that occur in either run, the share that occur in both,
       \\[ J = \\frac{|A \\cap B|}{|A \\cup B|} \\tag{10} \\]</p>
       <div class="row" style="margin:6px 0 10px;flex-wrap:wrap"><button id="nz-rc-run">${rc && !rc.running ? 'Run the replay again' : `Replay ${RC_SHOTS.toLocaleString()} shots`}</button><span class="note" id="nz-rc-msg">${rc && rc.running ? 'Replaying shots…' : rc ? `${rc.shots.toLocaleString()} shots replayed: true drift τc = ${fmtNs(E.tc)}, f = ${E.f.toFixed(1)} kHz; rebuilt τc = ${fmtNs(rc.tauR)}, f = ${rc.fR.toFixed(1)} kHz.` : ''}</span></div>`;
@@ -336,6 +336,70 @@
     const when = c.savedAt ? new Date(c.savedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     return c.source === 'default' ? `the site's saved default run${when ? ', ' + when : ''}` : c.source === 'local' ? `your last run in this browser${when ? ', ' + when : ''}` : 'new run, saved in this browser';
   }
+  function summaryPanel(E, S, title) {
+    const seen = !!(E.fit && E.seen), T = E.T, V = VofP(E.pEst), fLong = Math.sqrt(V) / (2 * Math.PI * T) * 1e6;
+    const rsTxt = E.rs.map(r => r + 1).join(', '), pct = (v, d = 2) => fmtPct(v, d);
+    const rel = (a, b) => `${a >= b ? '+' : '−'}${Math.abs(a / b - 1) * 100 < 0.5 ? '<1' : (Math.abs(a / b - 1) * 100).toFixed(0)}%`;
+    let h = '';
+    // ---------- summary ----------
+    const row = (q, est, tru, note) => `<tr><td>${q}</td><td class="num">${est}</td><td class="num">${tru}</td><td>${note}</td></tr>`;
+    h += `<div class="panel"><h3 class="nz-h">${title || 'Summary'}</h3><p class="nz-sub">d = ${S.d}, ${S.shots.toLocaleString()} shots, steady rounds ${rsTxt}${E.kFrom === 2 ? ', hardware errors on' : ', perfect hardware'}.</p>
+      <div class="tw"><table class="simple"><tr><th>Quantity</th><th class="num">From detections</th><th class="num">True value</th><th>Comment</th></tr>
+      ${row('Drift error probability per round, \\(p_\\mathrm{drift}\\)', pct(E.pEst), pct(E.pTrue), `${rel(E.pEst, E.pTrue)} relative`)}
+      ${row('Correlation time, \\(\\tau_c\\)', seen ? fmtNs(E.fit.tau) : '—', fmtNs(E.tc), seen ? `<span class="ok">resolved</span>, ${rel(E.fit.tau, E.tc)}; range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}` : `<span class="no">not resolved</span> (\\(\\Delta\\chi^2 = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}\\), 9 required)`)}
+      ${row('Amplitude, \\(f\\)', seen ? `${E.fEst.toFixed(1)} kHz` : `≥ ${fLong.toFixed(1)} kHz`, `${E.f.toFixed(1)} kHz`, seen ? rel(E.fEst, E.f) : 'lower bound only, since \\(\\tau_c\\) is not resolved')}
+      </table></div>
+      <p style="margin:10px 0 0"><b>Discussion.</b> ${discussion(E, S, seen, fLong)}</p></div>`;
+    return h;
+  }
+  // ---------------- Results tab: the latest run and the validation study ----------------
+  const VALID = {
+    acc: [
+      { cfg: 'Perfect hardware, 20,000 shots', slug: 'p20', tau: 500, est: 624, sd: 35, res: 4, runs: 5 }, { cfg: 'Perfect hardware, 20,000 shots', slug: 'p20', tau: 1000, est: 1016, sd: 72, res: 5, runs: 5 },
+      { cfg: 'Perfect hardware, 20,000 shots', slug: 'p20', tau: 2000, est: 1982, sd: 164, res: 5, runs: 5 }, { cfg: 'Perfect hardware, 20,000 shots', slug: 'p20', tau: 5000, est: 4857, sd: 237, res: 5, runs: 5 },
+      { cfg: 'Willow-level errors, 20,000 shots', slug: 'w20', tau: 5000, est: 4661, sd: 239, res: 5, runs: 5 },
+      { cfg: 'Willow-level errors, 100,000 shots', slug: 'w100', tau: 2000, est: 1908, sd: 132, res: 3, runs: 3 }, { cfg: 'Willow-level errors, 100,000 shots', slug: 'w100', tau: 5000, est: 4536, sd: 60, res: 3, runs: 3 }],
+    res: [['100 ns', '0 of 10', '0 of 10', '—'], ['250 ns', '0 of 5', '0 of 5', '—'], ['500 ns', '4 of 5', '0 of 5', '0 of 3'], ['1 µs', '5 of 5', '0 of 5', '0 of 3'], ['2 µs', '5 of 5', '1 of 5', '3 of 3'], ['5 µs', '5 of 5', '5 of 5', '3 of 3']],
+    rt: [['2 µs, perfect', '1.86 µs, 61.5 kHz', '0.35', '< 0.0001', '95.5%', '66.6%', '4.7%'], ['2 µs, perfect', '2.09 µs, 60.3 kHz', '0.06', '< 0.0001', '97.6%', '66.4%', '4.8%'], ['5 µs, perfect', '5.01 µs, 58.6 kHz', '0.40', '< 0.0001', '97.1%', '67.4%', '4.9%'],
+      ['5 µs, Willow-level', '5.25 µs, 58.9 kHz', '0.30', '< 0.0001', '97.8%', '79.3%', '7.2%'], ['5 µs, Willow-level', '4.27 µs, 60.6 kHz', '0.49', '< 0.0001', '92.7%', '79.1%', '7.2%'], ['2 µs, Willow-level, 100,000 shots', '1.55 µs, 62.8 kHz', '0.87', '0.06', '90.5%', '77.5%', '7.2%']]
+  };
+  function validationPanel() {
+    const cols = { p20: 'var(--s1)', w20: 'var(--s4)', w100: 'var(--s2)' }, off = { p20: 0.97, w20: 1.0, w100: 1.03 };
+    const ser = ['p20', 'w20', 'w100'].map(k => ({ name: VALID.acc.find(r => r.slug === k).cfg, color: cols[k], noLine: true, noLabel: true,
+      pts: VALID.acc.filter(r => r.slug === k).map(r => ({ x: r.tau * off[k], y: r.est, lo: r.est - r.sd, hi: r.est + r.sd, tip: `${r.cfg}: true ${fmtNs(r.tau)}, estimated ${fmtNs(r.est)} ± ${fmtNs(r.sd)} (resolved in ${r.res} of ${r.runs} runs)` })) }));
+    ser.unshift({ name: 'estimate = true', noLabel: true, color: 'var(--text2)', dash: true, noMarkers: true, pts: [{ x: 400, y: 400 }, { x: 6500, y: 6500 }] });
+    const chart = lineChart({ series: ser, logX: true, logY: true, logYExact: true, xMin: 400, xMax: 6500, yMin: 400, yMax: 6500, xTicks: [500, 1000, 2000, 5000], yTicks: [500, 1000, 2000, 5000], xLabel: 'true correlation time τc', yLabel: 'estimated τc', xFmt: v => fmtNs(v), yFmt: v => fmtNs(v), h: 340, aria: 'Estimated against true correlation time' });
+    return `<div class="panel nz-body"><h3 class="nz-h">Validation study</h3>
+      <p class="nz-sub">Repeated simulations with known drift, to test how well the method recovers it. Distance 3, 8 rounds, 1 µs cycle, drift error probability 3% per round, independent OU drift on every data qubit. December 2026.</p>
+      <p><b>Accuracy.</b> Where the correlation time is resolved, the mean estimate lies close to the true value: within 3% from 1 µs up with perfect hardware, and within 10% with Willow-level hardware errors (0.77% readout, 0.33% two-qubit gate, 0.035% single-qubit gate, \\(T_2\\) = 89 µs, hook errors). At 0.5 µs, the edge of resolution, the estimate reads 25% high. The amplitude \\(f\\) is recovered within 1 kHz with perfect hardware and within 2 kHz with Willow-level errors.</p>
+      <div style="max-width:780px">${chart}<div class="note" style="margin:2px 0 6px">${[['p20', 'Perfect hardware, 20,000 shots'], ['w20', 'Willow-level errors, 20,000 shots'], ['w100', 'Willow-level errors, 100,000 shots']].map(([k, l]) => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${cols[k]};margin:0 5px 0 14px"></span>${l}`).join('')}<span style="display:inline-block;width:18px;border-top:2px dashed var(--text2);margin:0 5px 3px 14px"></span>estimate = true</div><p class="cap"><b>Figure R1.</b> Mean estimated \\(\\tau_c\\) ± one standard deviation over the runs in which it was resolved, against the true value. Points are offset slightly in \\(x\\) for legibility; settings that were never resolved are not drawn.</p></div>
+      <p><b>Resolution limit.</b> The number of runs in which \\(\\tau_c\\) was resolved (\\(\\Delta\\chi^2 \\ge 9\\)) out of the runs made at each setting. At 100 and 250 ns the drift loses its correlation within a fraction of a cycle, so these rows also test for false detections: none occurred in 30 runs.</p>
+      <div class="tw t1"><table class="simple"><tr><th>True \\(\\tau_c\\)</th><th class="num">Perfect hardware, 20,000 shots</th><th class="num">Willow-level, 20,000 shots</th><th class="num">Willow-level, 100,000 shots</th></tr>${VALID.res.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('')}</table></div>
+      <p><b>Round trip.</b> Noise rebuilt from the estimates was compared with the original noise in two ways: a \\(\\chi^2\\) test of the correlation of each check with itself across rounds (p &gt; 0.05: no detectable difference), and a replay of 5,000 shots with the same random numbers, counting the share of detection events that match.</p>
+      <div class="tw"><table class="simple"><tr><th>True noise</th><th>Estimated \\(\\tau_c\\), \\(f\\)</th><th class="num">p, rebuilt</th><th class="num">p, no-memory control</th><th class="num">Events matched, rebuilt</th><th class="num">\\(\\tau_c\\) halved</th><th class="num">Unrelated noise</th></tr>${VALID.rt.map(r => `<tr>${r.map((c, i) => `<td${i > 1 ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</table></div>
+      <p><b>Discussion.</b> The detection events of a surface code carry enough information to recover both parameters of the drift, provided its correlation survives from one measurement to the next. The resolution limit is set by the cycle time and by readout errors: readout errors rule out the one-round gap, which carries the strongest correlation, and raise the shortest resolvable correlation time from about 1 µs to 2–5 µs, depending on the number of shots. Noise rebuilt from the estimates reproduces the original detection statistics, while a memoryless model with the same error rate does not. With Willow-level errors, hook errors bias the error probability up by 0.1–0.15 percentage points, which makes the rebuilt noise slightly too strong (logical error rate 0.6–1.4 points high). These are simulation results under the model's assumptions: independent, stationary OU drift and Z-type errors only.</p></div>`;
+  }
+  function latestPanel() {
+    if (!cur) return `<div class="panel"><h3 class="nz-h">Latest run</h3><p class="note">Loading the saved run…</p></div>`;
+    const E = cur.E, S = cur.S;
+    const usable = E && E.ou && E.indep && E.rs.length >= 3 && E.pEst !== null;
+    let h = `<div class="panel nz-body"><h3 class="nz-h">Latest run</h3><p class="nz-sub">${esc(cur.label)} · ${S.shots.toLocaleString()} shots · ${sourceText(cur)}${S.seed !== undefined ? ` · seed ${S.seed}` : ''}</p>`;
+    if (!usable) return h + `<p>This run does not meet the conditions of the estimator (independent OU drift at constant amplitude for at least three rounds), so there is nothing to report. Use <b>Characterization run</b> in the Noise characterization tab.</p></div>`;
+    h += summaryPanel(E, S, 'Estimates against the true values').replace(/^<div class="panel">/, '<div>').replace(/<\/div>$/, '</div>');
+    if (E.seen && rc && !rc.running) {
+      const R = rc.rebuilt, pc = v => (100 * v).toFixed(1) + '%';
+      h += `<p style="margin-top:12px"><b>Reconstruction check.</b> The first ${rc.shots.toLocaleString()} shots ${rc.own ? 'of this run' : ''} were replayed with the rebuilt drift on the same random numbers: ${pc(R.dJ)} of the detection events match (an unrelated run of the true drift matches ${pc(rc.unrelated.dJ)}), the phase per round correlates at ${R.corr.toFixed(4)} with an RMS difference of ${(R.rmsD * 180 / Math.PI).toFixed(1)}°, and ${pc(R.logic)} of shots end with the same logical outcome.</p>`;
+    } else if (E.seen) h += `<p class="note" style="margin-top:12px">The reconstruction check is running in the Noise characterization tab; its results appear here when it finishes.</p>`;
+    h += `<div class="row" style="margin-top:10px"><button id="nz-goto-full">Open the full analysis</button></div></div>`;
+    return h;
+  }
+  function renderResults() {
+    const el = $('tab-summary'); if (!el) return;
+    el.innerHTML = style + `<div class="viz"><div class="nz-paper">${latestPanel()}${validationPanel()}</div></div>`;
+    typeset(el);
+    const g = $('nz-goto-full'); if (g) g.onclick = () => { SLAB.showTab('noise'); window.scrollTo(0, 0); };
+  }
+
   function render() {
     let h = style + `<div class="nz-paper"><div class="panel res-top">
       <h3 class="nz-h">Noise characterization from detection events</h3>
@@ -349,9 +413,10 @@
     h += '</div>';
     root.innerHTML = `<div class="viz">${h}</div>`;
     typeset(root);
+    renderResults();
     wireRecon();
     wireRecord();
-    if (window.NZANIM && cur && cur.E && $('nz-anim-host')) NZANIM.attach($('nz-anim-host'), { key: cur, E: cur.E, inputs: cur.inputs, paramsFor });
+    if (window.NZANIM && cur && cur.E && $('nz-anim-host')) NZANIM.attach($('nz-anim-host'), { key: cur, E: cur.E, S: cur.S, inputs: cur.inputs, paramsFor });
     $('nz-run').onclick = () => runLab(20000);
     if ($('nz-show-default')) $('nz-show-default').onclick = () => { loadDefault(); };
     if ($('nz-save-default')) $('nz-save-default').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(cur)], { type: 'application/json' })); a.download = 'noise-default-run.json'; a.click(); URL.revokeObjectURL(a.href); };
@@ -376,15 +441,7 @@
     const rel = (a, b) => `${a >= b ? '+' : '−'}${Math.abs(a / b - 1) * 100 < 0.5 ? '<1' : (Math.abs(a / b - 1) * 100).toFixed(0)}%`;
     let h = '';
 
-    // ---------- summary ----------
-    const row = (q, est, tru, note) => `<tr><td>${q}</td><td class="num">${est}</td><td class="num">${tru}</td><td>${note}</td></tr>`;
-    h += `<div class="panel"><h3 class="nz-h">Summary</h3><p class="nz-sub">d = ${S.d}, ${S.shots.toLocaleString()} shots, steady rounds ${rsTxt}${E.kFrom === 2 ? ', hardware errors on' : ', perfect hardware'}.</p>
-      <div class="tw"><table class="simple"><tr><th>Quantity</th><th class="num">From detections</th><th class="num">True value</th><th>Comment</th></tr>
-      ${row('Drift error probability per round, \\(p_\\mathrm{drift}\\)', pct(E.pEst), pct(E.pTrue), `${rel(E.pEst, E.pTrue)} relative`)}
-      ${row('Correlation time, \\(\\tau_c\\)', seen ? fmtNs(E.fit.tau) : '—', fmtNs(E.tc), seen ? `<span class="ok">resolved</span>, ${rel(E.fit.tau, E.tc)}; range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}` : `<span class="no">not resolved</span> (\\(\\Delta\\chi^2 = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}\\), 9 required)`)}
-      ${row('Amplitude, \\(f\\)', seen ? `${E.fEst.toFixed(1)} kHz` : `≥ ${fLong.toFixed(1)} kHz`, `${E.f.toFixed(1)} kHz`, seen ? rel(E.fEst, E.f) : 'lower bound only, since \\(\\tau_c\\) is not resolved')}
-      </table></div>
-      <p style="margin:10px 0 0"><b>Discussion.</b> ${discussion(E, S, seen, fLong)}</p></div>`;
+    h += summaryPanel(E, S);
     if (!seen) h += whyPanel(E, S);
 
     // ---------- animated walkthrough ----------
@@ -505,6 +562,9 @@
   });
   const tabBtn = document.getElementById('tabbtn-noise');
   let initDone = false;
-  if (tabBtn) tabBtn.addEventListener('click', () => { if (!initDone && !cur && !busy) { initDone = true; loadInitial(); } });
+  const ensureRun = () => { if (!initDone && !cur && !busy) { initDone = true; loadInitial(); } };
+  if (tabBtn) tabBtn.addEventListener('click', ensureRun);
+  const resBtn = document.getElementById('tabbtn-summary');
+  if (resBtn) resBtn.addEventListener('click', () => { ensureRun(); renderResults(); if (cur && cur.E && cur.E.seen && !rc && !busy) runRecon(); });
   render();
 })();

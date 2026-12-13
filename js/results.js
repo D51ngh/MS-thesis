@@ -61,15 +61,16 @@
     if (x0 === x1) { x0 -= 1; x1 += 1; }
     const ys = pts.flatMap(p => [p.y, p.lo, p.hi]).filter(v => v !== null && v !== undefined && isFinite(v) && (!o.logY || v > 0));
     let y0 = o.yMin !== undefined ? o.yMin : Math.min(...ys), y1 = o.yMax !== undefined ? o.yMax : Math.max(...ys);
-    if (o.logY) { y0 = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, y0)))); y1 = Math.pow(10, Math.ceil(Math.log10(Math.max(y1, y0 * 10)))); }
+    if (o.logY && o.logYExact) { /* keep the given range */ }
+    else if (o.logY) { y0 = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, y0)))); y1 = Math.pow(10, Math.ceil(Math.log10(Math.max(y1, y0 * 10)))); }
     else { if (!o.yMinFixed) y0 = Math.min(0, y0); y1 = y1 === y0 ? y0 + 1 : y1 * 1.08; }
     const lx = v => o.logX ? Math.log10(v) : v;
     const X = v => m.l + (lx(v) - lx(x0)) / ((lx(x1) - lx(x0)) || 1) * (W - m.l - m.r);
     const Y = v => o.logY ? H - m.b - (Math.log10(v) - Math.log10(y0)) / (Math.log10(y1) - Math.log10(y0)) * (H - m.t - m.b) : H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
     let h = '';
     (o.shade || []).forEach(sh => { const a = X(Math.max(x0, sh.x0)), b = X(Math.min(x1, sh.x1)); if (b > a) h += `<rect x="${a}" y="${m.t}" width="${b - a}" height="${H - m.t - m.b}" fill="var(--coral-bg)" opacity="0.7"/>` + T((a + b) / 2, m.t + 12, sh.label, { s: 11, c: 'var(--coral-dark)' }); });
-    const yt = o.logY ? logTicks(y0, y1) : ticks(y0, y1);
-    yt.forEach(v => { h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/>` + T(m.l - 6, Y(v) + 4, o.logY ? `10<tspan dy="-5" font-size="9">${sup(Math.round(Math.log10(v)))}</tspan>` : fmtTick(v, o.pctY), { a: 'end', s: 11 }); });
+    const yt = o.yTicks || (o.logY ? logTicks(y0, y1) : ticks(y0, y1));
+    yt.forEach(v => { h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/>` + T(m.l - 6, Y(v) + 4, o.yFmt ? o.yFmt(v) : o.logY ? `10<tspan dy="-5" font-size="9">${sup(Math.round(Math.log10(v)))}</tspan>` : fmtTick(v, o.pctY), { a: 'end', s: 11 }); });
     const xt = o.xTicks || (o.logX ? logTicks(x0, x1) : ticks(x0, x1, 6));
     xt.forEach(v => { h += `<line x1="${X(v)}" x2="${X(v)}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="var(--border-strong)"/>` + T(X(v), H - m.b + 17, o.xFmt ? o.xFmt(v) : fmtTick(v), { s: 11 }); });
     h += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--border-strong)"/>`;

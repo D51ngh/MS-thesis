@@ -47,7 +47,7 @@
   .tabs { display: flex; gap: 6px; margin: 16px 0 0; border-bottom: 1px solid var(--border); }
   .tabs button { border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 600; color: var(--text2); margin-bottom: -1px; background: var(--bg); }
   .tabs button.on { color: var(--accent); background: var(--surface); border-color: var(--border-strong); border-bottom: 1px solid var(--surface); }
-  #tab-ou, #tab-lab, #tab-model, #tab-results, #tab-noise { padding-top: 16px; }
+  #tab-ou, #tab-lab, #tab-model, #tab-results, #tab-noise, #tab-summary { padding-top: 16px; }
   /* Results tab charts. Series colours: validated categorical slots (CVD-safe, adjacent order), light and dark. */
   .viz { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --seq-lo: var(--surface); --seq-hi: #0e3d7e; }
   @media (prefers-color-scheme: dark) { .viz { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --seq-hi: #84b9f3; } }
@@ -113,6 +113,7 @@
     <button role="tab" id="tabbtn-lab" class="on" aria-selected="true" data-tab="lab">Lab</button>
     <button role="tab" id="tabbtn-results" aria-selected="false" data-tab="results" hidden style="display:none">Results</button>
     <button role="tab" id="tabbtn-noise" aria-selected="false" data-tab="noise">Noise characterization</button>
+    <button role="tab" id="tabbtn-summary" aria-selected="false" data-tab="summary">Results</button>
     <button role="tab" id="tabbtn-ou" aria-selected="false" data-tab="ou">OU noise tutorial</button>
     <button role="tab" id="tabbtn-model" aria-selected="false" data-tab="model">Model details</button>
   </div>
@@ -207,6 +208,7 @@
 <div class="lab" id="tab-results" hidden></div>
 
 <!-- ============ NOISE FROM DETECTIONS TAB (filled by js/noise.js) ============ -->
+<div class="lab" id="tab-summary" hidden></div>
 <div class="lab" id="tab-noise" hidden></div>
 
 <!-- ============ MODEL TAB ============ -->
