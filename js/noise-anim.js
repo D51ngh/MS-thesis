@@ -45,6 +45,7 @@
     return prepared;
   }
   const newShot = () => SLAB.shot(prepared.pT, false);
+  const p0T = P => P.pT.T;
 
   // ---------------- stage 1: detections ----------------
   function init1() { S1 = { n: 0, sh: newShot(), rv: 0, tRv: 0, cnt: Array.from({ length: NR }, () => new Float64Array(prepared.nx)), target: 3000 }; S1.n = 0; }
@@ -242,7 +243,15 @@
   }
   function draw5() {
     const { g, w } = prep(470), C = COL(), P = prepared, E = P.E;
-    if (!P.pR) { text(g, 'τc is not resolved in this run, so there is no rebuilt drift to compare.', 24, 40, { c: C.text2, s: 13 }); text(g, 'Use a characterization run with a longer τc (for example 5 µs).', 24, 62, { c: C.text2 }); return; }
+    if (!P.pR) {
+      const lines = [['The correlation time was not resolved in this run, so there is no rebuilt drift to compare.', 600, C.text],
+        [`At τc = ${fmtNs(E.tc)} the drift loses its correlation within about one ${p0T(P)} ns cycle: errors k rounds apart are correlated only by e^(−2kT/τc).`, 400, C.text2],
+        [E.kFrom === 2 ? 'Readout errors also exclude the one-round gap, which carries most of the remaining correlation.' : '', 400, C.text2],
+        ['The correlation that remains is below the statistical error of this run, so short memory cannot be told apart from none.', 400, C.text2],
+        ['The panel "Why τc was not resolved in this run" gives the numbers. To see this step, use a longer τc (for example 5 µs) or more shots.', 400, C.text2]].filter(l => l[0]);
+      lines.forEach((l, i) => text(g, l[0], 24, 40 + i * 24, { s: 13, w: l[1], c: l[2] }));
+      return;
+    }
     const p = P.pT, N = p.N, T = p.T, q = S5.q, t = Math.min(Math.floor(S5.t), N - 1), half = w / 2, WIN = 3000;
     const kHz = v => v / (2 * Math.PI) * 1e6;   // rad/ns -> kHz
     const sides = [{ name: 'True drift', sub: `τc = ${fmtNs(E.tc)}, f = ${E.f.toFixed(1)} kHz`, sh: S5.A, col: C.text, x: 0 }, { name: 'Rebuilt from detections', sub: `τc = ${fmtNs(E.fit.tau)}, f = ${E.fEst.toFixed(1)} kHz`, sh: S5.B, col: C.s1, x: half }];

@@ -154,6 +154,75 @@
     #tab-noise .ok { color: var(--s3); font-weight: 600; } #tab-noise .no { color: var(--coral-dark); font-weight: 600; }
   </style>`;
 
+  // ---------------- discussion, resolution analysis, run record ----------------
+  // Expected Δχ² for "true model vs no memory" at a trial τc, with this run's statistical errors.
+  function expectedDchi(E, tau) { if (!E.predD) return 0; return (E.ks || []).reduce((a, k) => a + Math.pow(E.predD(tau, k) / E.seD[k], 2), 0); }
+  function resolutionInfo(E, S) {
+    const exp = expectedDchi(E, E.tc), need = exp > 0 ? Math.ceil(S.shots * 9 / exp / 1000) * 1000 : Infinity;
+    let tauMin = null; for (let i = 0; i <= 200; i++) { const t = 10 * Math.pow(10, i * 4 / 200); if (expectedDchi(E, t) >= 9) { tauMin = t; break; } }
+    return { exp, need, tauMin };
+  }
+  function discussion(E, S, seen, fLong) {
+    const hw = E.kFrom === 2;
+    const pTxt = `The drift error probability per round was recovered as ${fmtPct(E.pEst, 2)} against a true ${fmtPct(E.pTrue, 2)}${hw ? '; the small excess is expected, because hook errors also produce correlated check pairs and are not subtracted' : ''}.`;
+    if (seen) {
+      const dt = (E.fit.tau / E.tc - 1) * 100, df = E.fEst - E.f;
+      return `${pTxt} The correlation time was resolved with \\(\\Delta\\chi^2 = ${E.fit.dchi.toFixed(1)}\\) (threshold 9): \\(\\hat\\tau_c\\) = ${fmtNs(E.fit.tau)}, ${Math.abs(dt) < 1 ? 'within 1% of' : Math.abs(dt).toFixed(0) + '% ' + (dt >= 0 ? 'above' : 'below')} the true ${fmtNs(E.tc)}, and \\(\\hat f = ${E.fEst.toFixed(1)}\\) kHz, ${Math.abs(df).toFixed(1)} kHz ${df >= 0 ? 'above' : 'below'} the true ${E.f.toFixed(1)} kHz. ${Math.abs(dt) <= 10 ? 'This is within the run-to-run scatter of about ±10% seen in validation runs.' : Math.abs(dt) <= 25 ? 'This is larger than the typical run-to-run scatter of about ±10% seen in validation runs but within about twice it, so it is still consistent with statistical fluctuation; repeating the run would narrow it.' : 'This is well outside the run-to-run scatter of about ±10% seen in validation runs; the run should be repeated, and the deviation reported, before the value is used.'} Both parameters of the drift were therefore recovered from the detection events alone.`;
+    }
+    const R = resolutionInfo(E, S);
+    return `${pTxt} The correlation time was not resolved (\\(\\Delta\\chi^2 = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}\\), threshold 9). At the true \\(\\tau_c\\) = ${fmtNs(E.tc)} the model predicts an expected \\(\\Delta\\chi^2\\) of only ${R.exp < 0.1 ? R.exp.toPrecision(2) : R.exp.toFixed(1)} for ${S.shots.toLocaleString()} shots, so this outcome is expected rather than a failure of the estimator. Without \\(\\tau_c\\), only a lower bound on the amplitude can be given, \\(f \\ge ${fLong.toFixed(1)}\\) kHz (Eq. 5). The panel below explains the cause and what would be needed to resolve it.`;
+  }
+  function whyPanel(E, S) {
+    if (!E.predD) return '';
+    const R = resolutionInfo(E, S), hw = E.kFrom === 2, T = E.T;
+    const rows = [1, 2, 3, 4, 5, 6].filter(k => E.covD[k] !== undefined).map(k => {
+      const used = (E.ks || []).includes(k), pr = E.predD(E.tc, k), z = pr / E.seD[k];
+      const fade = Math.exp(-2 * k * T / E.tc);
+      return `<tr><td class="num">${k}</td><td class="num">${fade >= 1e-4 ? (100 * fade).toPrecision(2) + '%' : sci(100 * fade) + '%'}</td><td class="num">${sci(pr)}</td><td class="num">${sci(E.covD[k])} ± ${sci(E.seD[k])}</td><td class="num">${used ? z.toFixed(2) : '—'}</td><td>${used ? 'used' : 'excluded (readout)'}</td></tr>`;
+    }).join('');
+    return `<div class="panel nz-body"><h3 class="nz-h">Why \\(\\tau_c\\) was not resolved in this run</h3>
+      <p class="nz-sub">The correlation between rounds that the true drift produces is smaller than the statistical error of this run.</p>
+      <ol>
+        <li><b>The memory fades between measurements.</b> Stabilizers are measured once per cycle, \\(T = ${T}\\) ns. For weak drift, the correlation of drift errors \\(k\\) rounds apart falls as \\(e^{-2kT/\\tau_c}\\), twice as fast as the drift itself, because the error probability depends on the square of the phase. With \\(\\tau_c\\) = ${fmtNs(E.tc)}, little correlation survives to the next measurement (second column of Table 4).</li>
+        ${hw ? `<li><b>Readout errors remove the strongest gap.</b> A wrong readout makes the same check fire in two consecutive rounds, which mimics memory. The one-round gap, which carries the largest correlation, is therefore excluded, and the fit relies on gaps of two or more rounds.</li>` : ''}
+        <li><b>The remaining signal is below the statistical noise.</b> With ${S.shots.toLocaleString()} shots, the statistical error of each measured correlation is about \\(${E.seD[(E.ks || [2])[0]] ? E.seD[(E.ks || [2])[0]].toExponential(1).replace('e', '\\times 10^{') + '}' : '—'}\\). The expected significance of each usable gap (fifth column) is well below one standard error, so short memory cannot be distinguished from none. The estimator then reports "not resolved" rather than a value.</li>
+      </ol>
+      <p class="cap"><b>Table 4.</b> Expected and measured correlation \\(L_k\\) at each gap, for the true \\(\\tau_c\\). "Fade" is \\(e^{-2kT/\\tau_c}\\); "expected significance" is the predicted \\(L_k\\) divided by its statistical error \\(\\sigma_k\\). ${hw ? 'The excluded one-round gap is dominated by readout errors, which is why its measured value is far above the drift prediction.' : ''}</p>
+      <div class="tw"><table class="simple"><tr><th class="num">Gap \\(k\\)</th><th class="num">Fade</th><th class="num">Predicted \\(L_k\\) at true \\(\\tau_c\\)</th><th class="num">Measured \\(L_k \\pm \\sigma_k\\)</th><th class="num">Expected significance</th><th>Status</th></tr>${rows}</table></div>
+      <p style="margin-top:10px"><b>What would resolve it.</b> The expected \\(\\Delta\\chi^2\\) at the true \\(\\tau_c\\) is ${R.exp < 0.1 ? R.exp.toPrecision(2) : R.exp.toFixed(2)}; it grows in proportion to the number of shots, and 9 is required. ${isFinite(R.need) ? `About <b>${R.need >= 1e6 ? (R.need / 1e6).toPrecision(2) + ' million' : Number(R.need.toPrecision(2)).toLocaleString()} shots</b> would therefore be needed at these settings, ${Math.round(R.need / S.shots).toLocaleString()} times this run.` : 'No feasible number of shots would resolve it at these settings.'} With the present ${S.shots.toLocaleString()} shots, the shortest correlation time this run could have resolved is about <b>${R.tauMin ? fmtNs(R.tauMin) : 'beyond the range tested'}</b>. A shorter measurement cycle, lower readout error, or a stronger drift would also lower this limit.</p>
+      <p class="note">These figures are model predictions using this run's measured statistical errors; the expected \\(\\Delta\\chi^2\\) is an average, so individual runs near the threshold can fall on either side.</p></div>`;
+  }
+  const INPUT_LABELS = [['d', 'Code distance d'], ['T', 'Cycle time T (ns)'], ['type', 'Drift type'], ['tc', 'Correlation time τc (ns)'], ['f_MHz', 'Amplitude f (MHz)'], ['corr', 'Correlation between qubits'], ['noisy', 'Drifting data qubits'], ['tn', 'Drift onset tn (ns)'], ['dur', 'Drift duration (ns)'], ['td', 'Decay time td (ns)'], ['ancdrift', 'Drift on ancillas'], ['prop', 'Spatial spreading'], ['pm', 'Measurement error (incl. reset)'], ['p2', 'Two-qubit gate error'], ['p1', 'Single-qubit gate error'], ['T2_us', 'T2 (µs), 0 = off'], ['hook', 'Hook errors'], ['reset', 'Reset (ns)'], ['h', 'Hadamard (ns)'], ['cnot', 'CNOT layer (ns)'], ['ro', 'Readout (ns)'], ['delay', 'Decoder latency (ns)']];
+  function recordObject(E, S) {
+    const inp = cur.inputs || {}, nx = S.detRC.length / S.rounds;
+    return { generated: new Date().toISOString(), page: location.href, model: 'Surface Code Lab, rotated surface code, X checks, OU frequency drift', shots: S.shots, rounds: S.rounds,
+      inputs: inp, timing: S.timing, hardware: S.hw,
+      data: { detectionCounts: Array.from({ length: nx }, (_, i) => Array.from({ length: S.rounds }, (_, r) => S.detRC[r * nx + i])), detectionCountsIndex: 'detectionCounts[check][round] = shots in which that X check produced a detection event',
+        pairCounts: S.pairs, pairCountsIndex: 'each entry [a, b, n]: detectors a, b (index = round * nChecks + check) both fired in n shots' },
+      estimates: { steadyRounds: E.rs.map(r => r + 1), pairs: E.pairs, pFlipFromPairs: E.pTot, pHardware: E.pHw, pDrift: E.pEst, gapsUsed: E.ks, correlation: E.covD, correlationError: E.seD,
+        fit: E.fit ? { tau_ns: E.fit.tau, range_ns: [E.fit.lo, E.fit.hi], chi2Min: E.fit.chi, chi2NoMemory: E.fit.chi0, deltaChi2: E.fit.dchi, resolved: !!E.seen } : null, f_kHz: E.seen ? E.fEst : null },
+      truth: { tau_ns: E.tc, f_kHz: E.f, pDrift: E.pTrue } };
+  }
+  function recordPanel(E, S) {
+    const inp = cur.inputs || {}, nx = S.detRC.length / S.rounds, names = SLAB.lattice().X.map(a => a.name);
+    const fmtV = (k, v) => Array.isArray(v) ? (v.length ? v.map(q => 'D' + (q + 1)).join(', ') : 'none') : typeof v === 'boolean' ? (v ? 'on' : 'off') : k === 'type' ? ({ ou: 'Ornstein–Uhlenbeck', steady: 'steady' }[v] || v) : k === 'corr' ? ({ indep: 'independent', common: 'common-mode' }[v] || v) : k === 'f_MHz' ? `${(+v).toPrecision(4)} (${(v * 1000).toFixed(1)} kHz)` : ['pm', 'p2', 'p1'].includes(k) ? `${(100 * v).toPrecision(3)}%` : String(v);
+    const inRows = INPUT_LABELS.filter(([k]) => inp[k] !== undefined).map(([k, l]) => `<tr><td>${l}</td><td class="num">${esc(fmtV(k, inp[k]))}</td></tr>`).join('');
+    const det = names.map((n, i) => `<tr><td>${n}</td>${Array.from({ length: S.rounds }, (_, r) => `<td class="num">${S.detRC[r * nx + i].toLocaleString()}</td>`).join('')}</tr>`).join('');
+    return `<div class="panel nz-body"><h3 class="nz-h">Run record</h3>
+      <p class="nz-sub">Every input and every number the estimates are computed from, so the result can be checked independently.</p>
+      <div class="row" style="margin:0 0 10px;flex-wrap:wrap"><button id="nz-rec-json">Download the full record (JSON)</button><button id="nz-rec-csv">Download detection counts (CSV)</button>
+        <span class="note">The JSON holds the inputs, hardware rates, detection and pair counts, all intermediate estimates and the true values.</span></div>
+      <div><p class="cap"><b>Table 5.</b> Inputs of this run (${S.shots.toLocaleString()} shots, ${S.rounds} rounds).</p><div class="tw t1"><table class="simple">${inRows}</table></div></div>
+      <div style="margin-top:14px"><p class="cap"><b>Table 6.</b> Shots in which each X check produced a detection event, by round. Rounds ${E.rs.map(r => r + 1).join(', ')} are the steady rounds used by the estimator.</p>
+      <div class="tw"><table class="simple"><tr><th>Check</th>${Array.from({ length: S.rounds }, (_, r) => `<th class="num">R${r + 1}</th>`).join('')}</tr>${det}</table></div></div></div>`;
+  }
+  function wireRecord() {
+    const j = $('nz-rec-json'), c = $('nz-rec-csv'); if (!j || !cur || !cur.E) return;
+    const E = cur.E, S = cur.S, stamp = `d${S.d}_tau${E.tc}_${S.shots}shots`;
+    j.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(recordObject(E, S), null, 1)], { type: 'application/json' })); a.download = `noise_characterization_${stamp}.json`; a.click(); URL.revokeObjectURL(a.href); };
+    c.onclick = () => { const nx = S.detRC.length / S.rounds, names = SLAB.lattice().X.map(a => a.name); const lines = ['check,' + Array.from({ length: S.rounds }, (_, r) => 'R' + (r + 1)).join(',') + ',shots']; names.forEach((n, i) => lines.push(n + ',' + Array.from({ length: S.rounds }, (_, r) => S.detRC[r * nx + i]).join(',') + ',' + S.shots)); window.RESCHART.download(`detection_counts_${stamp}.csv`, lines.join('\n')); };
+  }
+
   // ---------------- reconstruction check ----------------
   // Replays shots twice with the SAME random numbers: once with the true drift (τc, f) and once with the drift
   // rebuilt from the estimates. Any difference then comes from the parameters alone. Only possible in simulation.
@@ -276,6 +345,7 @@
     root.innerHTML = `<div class="viz">${h}</div>`;
     typeset(root);
     wireRecon();
+    wireRecord();
     if (window.NZANIM && cur && cur.E && $('nz-anim-host')) NZANIM.attach($('nz-anim-host'), { key: cur, E: cur.E, inputs: cur.inputs, paramsFor });
     $('nz-run').onclick = () => runLab(20000);
     $('nz-setup').onclick = () => { if (busy) return; const o = SLAB.getInputs(); Object.assign(o, { noisy: Array.from({ length: o.d * o.d }, (_, q) => q), type: 'ou', corr: 'indep', tn: 0, dur: 9000, td: 20000, prop: false }); SLAB.setInputs(o); runLab(20000); };
@@ -307,7 +377,8 @@
       ${row('Correlation time, \\(\\tau_c\\)', seen ? fmtNs(E.fit.tau) : '—', fmtNs(E.tc), seen ? `<span class="ok">resolved</span>, ${rel(E.fit.tau, E.tc)}; range ${fmtNs(E.fit.lo)} to ${fmtNs(E.fit.hi)}` : `<span class="no">not resolved</span> (\\(\\Delta\\chi^2 = ${E.fit ? E.fit.dchi.toFixed(1) : '—'}\\), 9 required)`)}
       ${row('Amplitude, \\(f\\)', seen ? `${E.fEst.toFixed(1)} kHz` : `≥ ${fLong.toFixed(1)} kHz`, `${E.f.toFixed(1)} kHz`, seen ? rel(E.fEst, E.f) : 'lower bound only, since \\(\\tau_c\\) is not resolved')}
       </table></div>
-      <p class="look" style="margin:6px 0 0">${seen ? 'Both parameters of the drift were recovered from the detection events. Repeated runs of 20,000 shots scatter by about ±10% in \\(\\tau_c\\), somewhat more than the quoted range.' : `The error probability was recovered, but the correlation between rounds is below the statistical noise of this run${E.kFrom === 2 ? ', partly because readout errors rule out the one-round gap' : ''}. More shots, or a longer \\(\\tau_c\\), are needed.`}</p></div>`;
+      <p style="margin:10px 0 0"><b>Discussion.</b> ${discussion(E, S, seen, fLong)}</p></div>`;
+    if (!seen) h += whyPanel(E, S);
 
     // ---------- animated walkthrough ----------
     h += `<div class="panel nz-body"><h3 class="nz-h">Animated walkthrough</h3><p class="nz-sub">From detection events to a rebuilt drift, step by step, ending with the true and rebuilt drift running side by side. Sections 1\u20133 below give the equations and the numbers.</p><div id="nz-anim-host"></div></div>`;
@@ -390,6 +461,7 @@
     h += `<div class="panel nz-body"><h3 class="nz-h">4 · Validity and resolution</h3>
       <p>The estimator assumes Ornstein–Uhlenbeck drift that is independent on each data qubit and constant in amplitude, Z-type hardware errors with known rates, and the Gaussian-phase model of Eq. (3). Hook errors also cause correlated check pairs; with hardware errors on, this biases \\(p_\\mathrm{drift}\\) upward by about 0.1 to 0.2 percentage points.</p>
       <p>In validation runs at d = 3 with \\(p_\\mathrm{drift} = 3\\%\\) (three repetitions per setting), the shortest resolvable correlation time was about 1 µs with perfect hardware at 20,000 shots. With Willow-level hardware errors it was about 5 µs at 20,000 shots and about 2 µs at 100,000 shots. When resolved, \\(\\tau_c\\) was within about 10% of the true value and \\(f\\) within about 2 kHz.</p></div>`;
+    h += recordPanel(E, S);
     return h;
   }
 
