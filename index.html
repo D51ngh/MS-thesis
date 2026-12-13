@@ -47,8 +47,8 @@
 <body>
 <header class="hero-landing">
   <div class="eyebrow">Daman Singh · M.S. thesis · San José State University</div>
-  <h1>Time-correlated noise in superconducting qubits, and what it means for surface-code decoding</h1>
-  <p class="lead">Qubit noise drifts and persists over many rounds of error correction, while standard decoders treat every round as independent. My thesis traces that memory from the hardware to the decoder, measures it from the syndrome record, and tests how it affects logical errors.</p>
+  <h1>Error correction when qubit noise has memory</h1>
+  <p class="lead">Quantum computers fix their errors by running quick checks over and over. The noise that causes those errors drifts slowly, so errors tend to come in streaks, but the software that fixes them assumes each error is a one-off. My thesis follows that drift from the qubit to the checks, and shows it can be measured from the check results alone.</p>
   <p class="note">Advisors: Prof. Hilary Hurst (Physics &amp; Astronomy) and Prof. Robert Morelos-Zaragoza (Electrical Engineering)</p>
   <div class="btns">
     <a class="primary" href="report.html">Read my research summary →</a>
@@ -84,8 +84,8 @@
     <div class="eyebrow">Results so far</div>
     <h2>Main result: the drift can be measured from the syndrome record</h2>
     <ul class="status">
-      <li><span class="badge b-val">Result</span><span><b>Drift parameters from detection events alone.</b> Using only the data a real experiment records, with no separate calibration, its correlation time is recovered within 10% and its amplitude within 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots (from 1 µs with perfect hardware), with no false detections in 30 runs.</span></li>
-      <li><span class="badge b-val">Result</span><span><b>The rebuilt noise matches the original.</b> Noise rebuilt from the estimates reproduces the correlations across rounds and 91 to 98% of the individual detection events.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The drift can be measured from the check results alone.</b> No extra experiments are needed. In simulation, its correlation time (how long it lasts) is recovered within 10% and its amplitude within 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots (from 1 µs with perfect hardware), with no false detections in 30 runs.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The estimates hold up.</b> Noise rebuilt from them reproduces the correlations across rounds and 91 to 98% of the individual detection events.</span></li>
     </ul>
     <p class="note" style="margin:10px 0 0">Details, tables and limitations are in the <a href="report.html#results" style="color:var(--accent)">research summary</a>; the lab's Results tab holds the validation data.</p>
   </section>

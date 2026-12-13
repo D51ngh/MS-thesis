@@ -65,13 +65,13 @@
 <header class="hero">
   <div class="kicker">Research summary · M.S. thesis, San José State University</div>
   <h1>When qubit noise has memory</h1>
-  <p>How slow frequency drift in superconducting qubits appears in surface-code error correction, and whether a decoder can use it.</p>
+  <p>Quantum computers fix their errors by running constant checks. This project asks what happens when the noise behind those errors drifts slowly, so errors tend to come in streaks, and whether that pattern can be measured from the checks themselves.</p>
   <p class="byline"><b>Daman Singh</b> · M.S. Quantum Technology · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza · December 2026</p>
   <p class="note links"><a href="./">← Research home</a> &nbsp;·&nbsp; <a href="surface-lab.html">Open the Surface Code Lab →</a> &nbsp;·&nbsp; <a href="https://github.com/D51ngh/MS-thesis">Code on GitHub</a></p>
   <div class="glance">
-    <div><b>The problem</b>Qubit frequencies drift, so an error in one round of error correction makes errors in later rounds more likely. Standard decoders treat every round as independent.</div>
-    <div><b>The question</b>How much of this memory reaches the syndrome record, and can a decoder use it to reduce logical errors?</div>
-    <div><b>Main finding</b>In simulation, the drift's correlation time and amplitude can be measured from the detection events alone, the same data a real experiment records, with no separate calibration.</div>
+    <div><b>The problem</b>Qubits drift slowly, like a radio going out of tune, so one error makes more errors likely soon after. The software that fixes errors (the decoder) assumes every error is a one-off.</div>
+    <div><b>The question</b>Does this "memory" show up in the check results the computer records, and can the decoder use it to make fewer mistakes?</div>
+    <div><b>Main finding</b>Yes, it shows up. In simulation, I can measure how long the drift lasts and how strong it is from the check results alone, with no extra experiments.</div>
   </div>
   <p class="note" style="margin-top:14px"><b>Next:</b> give the decoder the drift parameters estimated from the syndrome record, and test drift shared by neighboring qubits.</p>
 </header>
