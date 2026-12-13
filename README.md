@@ -18,9 +18,11 @@ error correction, and whether a decoder can use that memory to reduce logical er
 
 ## Results so far (simulation)
 
-- **Main result:** the drift's correlation time and amplitude can be estimated from detection events alone, with no
-  separate calibration: within 10% and 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots, from 1 µs up
-  with perfect hardware. No false detections in 30 memoryless runs.
+- **Main result (simulation):** the drift's correlation time and amplitude can be estimated from detection events,
+  given the ordinary hardware error rates, with no separate drift experiment: within about 10% and 2 kHz for
+  correlation times of 2 to 5 µs (the range tested) with Willow-level errors and 100,000 shots, from 1 µs with perfect
+  hardware. No false detections in 30 memoryless runs. The simulated drift follows the model the estimator assumes
+  (independent, stationary OU drift).
 - Preliminary: a logical-error comparison across correlation times (distance 3 and 5) shows no clear effect so far;
   it is being repeated with a memoryless control before drawing conclusions.
 

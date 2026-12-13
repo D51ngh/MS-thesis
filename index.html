@@ -48,7 +48,7 @@
 <header class="hero-landing">
   <div class="eyebrow">Daman Singh · M.S. thesis · San José State University</div>
   <h1>Error correction when qubit noise has memory</h1>
-  <p class="lead">Quantum computers fix their errors by running quick checks over and over. The noise that causes those errors drifts slowly, so errors tend to come in streaks, but the software that fixes them assumes each error is a one-off. My thesis follows that drift from the qubit to the checks, and shows it can be measured from the check results alone.</p>
+  <p class="lead">Quantum computers fix their errors by running quick checks over and over. The noise that causes those errors drifts slowly, so errors tend to come in streaks, but the software that fixes them assumes each error is a one-off. My thesis follows that drift from the qubit to the checks, and shows, in simulation, that it can be measured from the check results.</p>
   <p class="note">Advisors: Prof. Hilary Hurst (Physics &amp; Astronomy) and Prof. Robert Morelos-Zaragoza (Electrical Engineering)</p>
   <div class="btns">
     <a class="primary" href="report.html">Read my research summary →</a>
@@ -84,8 +84,8 @@
     <div class="eyebrow">Results so far</div>
     <h2>Main result: the drift can be measured from the syndrome record</h2>
     <ul class="status">
-      <li><span class="badge b-val">Result</span><span><b>The drift can be measured from the check results alone.</b> No extra experiments are needed. In simulation, its correlation time (how long it lasts) is recovered within 10% and its amplitude within 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots (from 1 µs with perfect hardware), with no false detections in 30 runs.</span></li>
-      <li><span class="badge b-val">Result</span><span><b>The estimates hold up.</b> Noise rebuilt from them reproduces the correlations across rounds and 91 to 98% of the individual detection events.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The drift can be measured from the check results.</b> Given the ordinary hardware error rates, no separate experiment to measure the drift is needed. In simulation with Willow-level errors and 100,000 shots, its correlation time (how long it lasts) is recovered within about 10% and its amplitude within 2 kHz for drifts of 2 to 5 µs, the range tested (from 1 µs with perfect hardware), with no false detections in 30 runs.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The estimates hold up.</b> Noise rebuilt from them reproduces the correlations across rounds and 91 to 98% of the individual detection events, compared with 66 to 79% when the correlation time is halved.</span></li>
     </ul>
     <p class="note" style="margin:10px 0 0">Details, tables and limitations are in the <a href="report.html#results" style="color:var(--accent)">research summary</a>; the lab's Results tab holds the validation data.</p>
   </section>
@@ -97,7 +97,7 @@
       <li><span class="badge b-impl">Implemented</span><span>Ornstein–Uhlenbeck noise-to-syndrome model with gate timing, the Z-type part of readout, gate, idle and hook errors at Willow's rates, and exact space-time MWPM decoding, in the Surface Code Lab (distance 3 and 5).</span></li>
       <li><span class="badge b-impl">Implemented</span><span>Multi-round distance-3, 5 and 7 surface-code circuits in Stim, decoded with PyMatching, with an independent-noise baseline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>).</span></li>
       <li><span class="badge b-val">Validated</span><span>The phase model, checked against a QuTiP simulation of the qubit under the same noise.</span></li>
-      <li><span class="badge b-val">Validated</span><span>Estimating the drift's correlation time and amplitude from detection events alone, checked in repeated simulations with known noise.</span></li>
+      <li><span class="badge b-val">Validated</span><span>Estimating the drift's correlation time and amplitude from detection events, checked in repeated simulations with known noise.</span></li>
       <li><span class="badge b-prog">Preliminary</span><span>Logical error rate versus correlation time at a fixed error rate (distance 3 and 5). Early runs show no clear effect; being repeated with a memoryless control and with drift shared by neighboring qubits.</span></li>
       <li><span class="badge b-plan">Planned</span><span>A decoder that uses the drift parameters estimated from the syndrome history, then the distance-3, 5 and 7 comparisons in Stim against the independent-noise baseline.</span></li>
     </ul>
