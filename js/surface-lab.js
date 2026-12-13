@@ -81,7 +81,7 @@
 
   // ---------------- parameters ----------------
   const ids = {
-    tn: 'sl-tn', dur: 'sl-dur', td: 'sl-td', f: 'sl-f', type: 'sl-type', tc: 'sl-tc', corr: 'sl-corr',
+    tn: 'sl-tn', dur: 'sl-dur', td: 'sl-td', f: 'sl-f', type: 'sl-type', tc: 'sl-tc', corr: 'sl-corr', ancdrift: 'sl-ancdrift',
     prop: 'sl-prop', hop: 'sl-hop', keep: 'sl-keep', maxh: 'sl-maxh',
     reset: 'sl-reset', h: 'sl-h', cnot: 'sl-cnot', ro: 'sl-ro', delay: 'sl-delay', T: 'sl-T', speed: 'sl-speed',
     pm: 'sl-pm', p2: 'sl-p2', p1: 'sl-p1', T2: 'sl-T2', hook: 'sl-hook'
@@ -103,6 +103,7 @@
     ERR_KEYS.forEach(k => { const x = Number(v(k)) / 100; p[k] = isFinite(x) ? Math.min(0.5, Math.max(0, x)) : 0; });
     { const t2 = Number(v('T2')); p.T2 = isFinite(t2) && t2 > 0 ? t2 : 0; }
     p.hook = !!v('hook');
+    p.ancDrift = !!v('ancdrift');
     hwErrors(p);
     p.A = 2 * Math.PI * p.fMHz * 1e-3;            // rad/ns
     p.noDecay = p.td >= 20000;
@@ -167,7 +168,7 @@
     p.hooks = [];
     if (p.pHook > 0) L.Z.forEach(a => { for (let k = 0; k < 3; k++) { const qs = a.steps.slice(k + 1).filter(q => q >= 0); if (qs.length) p.hooks.push({ z: a.name, k: k + 1, qs }); } });
     p.anyD = p.qD.some(x => x > 0) || p.hooks.length > 0;
-    p.st = p.pm > 0 || p.p2 > 0 || p.p1 > 0;      // space-time decoding needed once readouts can be wrong
+    p.st = p.pm > 0 || p.p2 > 0 || p.p1 > 0 || p.ancDrift;   // space-time decoding needed once readouts can be wrong
     if (p.st || p.anyD) decoderWeights(p);
   }
   // Shortest cycle that fits the operations (same sum as in P()).
@@ -341,6 +342,46 @@
     return { pairs, corr, tl };
   }
 
+  // ---------------- drift on the ancillas ----------------
+  // With "Drift also on the ancillas", every ancilla gets the same kind of frequency drift as the data qubits
+  // (same strength f, memory τc, onset, duration and decay; independent per ancilla, or one shared fluctuation in
+  // common mode). What the drift does depends on the check type:
+  //  X check: its ancilla sits in the X basis from the end of the first H to the end of CNOT layer 4. A phase θ
+  //   picked up there turns the readout with P = sin²(θ/2): a readout error that, with long memory, repeats over
+  //   several rounds (streaky readout errors).
+  //  Z check: its ancilla is the target of the CNOTs; a Z on it after CNOT k is copied onto the data qubits of the
+  //   remaining CNOTs (as for hook errors). The phase picked up between the end of CNOT k and the end of CNOT k+1
+  //   (k = 1, 2, 3) gives that kick with P = sin²(θ/2).
+  // The ancilla is reset every round, so its phase starts again from zero; the drift itself keeps its memory.
+  // Returns phX[i][r] (X checks) and phZ[j][r * 3 + k − 1] (Z checks).
+  function ancPhases(p) {
+    const S = p.s, T = p.T, a0 = S.h1[1], b = [S.cnot[0][1], S.cnot[1][1], S.cnot[2][1], S.cnot[3][1]];
+    const ou = p.type === 'ou', g = ou ? Math.max(1, Math.min(10, Math.floor(p.tc / 20))) : 5;
+    const env = t => (t < p.tn || t >= p.tn + p.dur) ? 0 : (p.noDecay ? 1 : Math.exp(-(t - p.tn) / p.td));
+    const seq = () => {                                       // one ancilla's phases: [X window per round, then 3 Z segments per round]
+      const out = new Float64Array(NR * 4);
+      let x = ou ? randn() : 1, tPrev = 0;
+      for (let r = 0; r < NR; r++) {
+        for (let t = r * T + a0; t < r * T + b[3]; t += g) {
+          if (ou && t > tPrev) { const a = Math.exp(-(t - tPrev) / p.tc); x = a * x + Math.sqrt(1 - a * a) * randn(); tPrev = t; }
+          const dt = Math.min(g, r * T + b[3] - t), ph = p.A * env(t + dt / 2) * x * dt, tl = t - r * T;
+          out[r * 4] += ph;
+          if (tl >= b[0]) out[r * 4 + 1 + (tl < b[1] ? 0 : tl < b[2] ? 1 : 2)] += ph;
+        }
+      }
+      return out;
+    };
+    const nx = L.X.length, nz = L.Z.length;
+    if (!ou && p.ancSteady) return p.ancSteady;               // steady drift: the same every shot
+    const shared = p.corr === 'common' || !ou ? seq() : null;
+    const phX = [], phZ = [];
+    for (let i = 0; i < nx; i++) { const o = shared || seq(); phX.push(Float64Array.from({ length: NR }, (_, r) => o[r * 4])); }
+    for (let j = 0; j < nz; j++) { const o = shared || seq(); phZ.push(Float64Array.from({ length: NR * 3 }, (_, k) => o[Math.floor(k / 3) * 4 + 1 + k % 3])); }
+    const res = { phX, phZ };
+    if (!ou) p.ancSteady = res;
+    return res;
+  }
+
   // ---------------- did the decoder spot the hidden errors? ----------------
   // The simulation knows every hidden error, so the final space-time decode can be checked against it.
   //  Wrong readout of check i in round r: its detections are (i, r) and (i, r + 1). The decoder read it right
@@ -389,9 +430,10 @@
     }
     for (const q of act) if (!thS[q]) { thS[q] = new Float64Array(NR); for (let r = 0; r < NR; r++) thS[q][r] = theta[q][r * T + p.sTc[q]]; }
     const base = new Uint8Array(nq), prevS = new Float64Array(nq);
-    const s = [], d = [], flips = [], gflips = [], merr = [], phases = [], sampled = [], dec = [], logical = [], corrTot = new Uint8Array(nq);
+    const s = [], d = [], flips = [], gflips = [], dflips = [], merr = [], phases = [], sampled = [], dec = [], logical = [], corrTot = new Uint8Array(nq);
     const evs = [];                                 // space-time detection events [check, round] so far
-    let first = null, prev = new Uint8Array(nx), nM = 0, nG = 0, nH = 0, nDr = 0, nGt = 0, nId = 0, nHq = 0;
+    let first = null, prev = new Uint8Array(nx), nM = 0, nG = 0, nH = 0, nDr = 0, nGt = 0, nId = 0, nHq = 0, nAM = 0, nAZ = 0;
+    const anc = p.ancDrift ? ancPhases(p) : null;
     const hookHits = [];                            // hidden: hook faults that fired, {round, hook index}
     let check = null;                               // truth vs decoder, from the final space-time decode
     for (let r = 0; r < NR; r++) {
@@ -401,24 +443,29 @@
         at[q] = th; ph[q] = dth; prevS[q] = th;
         if (dth && Math.random() < SIM.pFlip(dth)) { f[q] = 1; nDr++; }
       }
+      const df = f.slice();                         // drift-only Z errors this round (hidden; for the memory analysis)
       // Hardware Z errors on any data qubit (not only the noisy ones), lumped at its sample time:
       // gate errors and idle dephasing (qD), then hook errors from the Z-check ancillas.
-      if (p.anyD) {
+      if (p.anyD || anc) {
         // One draw per qubit; the part below pI is counted as idle dephasing, the rest as gate error (for the error budget).
         for (let q = 0; q < nq; q++) { const u = Math.random(); if (p.qD[q] && u < p.qD[q]) { g[q] ^= 1; if (u < p.pI) nId++; else nGt++; } }
         p.hooks.forEach((hk, j) => { if (Math.random() < p.pHook) { nH++; nHq += hk.qs.length; hookHits.push({ r, j }); for (const q of hk.qs) g[q] ^= 1; } });
+        if (anc) L.Z.forEach((a, j) => { for (let k = 1; k <= 3; k++) { const th = anc.phZ[j][r * 3 + k - 1]; if (th && Math.random() < SIM.pFlip(th)) { const qs = a.steps.slice(k).filter(q => q >= 0); nAZ += qs.length; for (const q of qs) g[q] ^= 1; } } });
         for (let q = 0; q < nq; q++) if (g[q]) { f[q] ^= 1; nG++; }
       }
       const bits = new Uint8Array(nx), dd = new Uint8Array(nx), me = new Uint8Array(nx), any = [];
       for (let i = 0; i < nx; i++) {
         let par = 0; for (const q of XA[i].qs) par ^= base[q] ^ f[q];
         // Readout error (measurement/reset, H and CNOT errors on the ancilla): the reported value is wrong.
-        if (p.st && Math.random() < p.qM[i]) { me[i] = 1; nM++; }
+        if (p.st && Math.random() < p.qM[i]) me[i] = 1;
+        // Drift on this X check's ancilla turns its readout (a time-correlated readout error).
+        if (anc) { const th = anc.phX[i][r]; if (th && Math.random() < SIM.pFlip(th)) { me[i] ^= 1; nAM++; } }
+        if (me[i]) nM++;
         bits[i] = par ^ me[i]; dd[i] = bits[i] ^ prev[i];
         if (dd[i]) { any.push(i); evs.push([i, r]); }
       }
       for (let q = 0; q < nq; q++) base[q] ^= f[q];
-      s.push(bits); d.push(dd); flips.push(f); gflips.push(g); merr.push(me); phases.push(ph); sampled.push(at); prev = bits;
+      s.push(bits); d.push(dd); flips.push(f); gflips.push(g); dflips.push(df); merr.push(me); phases.push(ph); sampled.push(at); prev = bits;
       // Latency counts detections that arrive after the noise starts (earlier ones are false alarms).
       if (any.length && !first && r * T + S.res >= p.tn) first = { r: r + 1, t: r * T + S.res, a: any };
       let m, cq = [];
@@ -454,7 +501,7 @@
         }
       }
     }
-    return { s, d, flips, gflips, merr, nM, nG, nH, src: [nDr, nGt, nId, nHq], hookHits, check, phases, first, ang, dw, dec, logical, fail: logical[NR - 1] };
+    return { s, d, flips, gflips, dflips, merr, nM, nG, nH, src: [nDr, nGt, nId, nHq, nAM, nAZ], hookHits, check, phases, first, ang, dw, dec, logical, fail: logical[NR - 1] };
   }
 
   // ---------------- state & drawing ----------------
@@ -658,7 +705,7 @@
     const idle = p.T2 > 0 ? `idle T2 = ${p.T2} µs over ${p.tIdle} ns (${pct(p.pI)})` : 'no idle dephasing';
     const hk = p.hooks.length ? `hook errors ${pct(p.pHook)} per Z-check step` : 'no hook errors';
     const hw = p.st || p.anyD ? `<br><b>Hardware errors:</b> readout ${pct(p.pm)}, CNOT ${pct(p.p2)}, H ${pct(p.p1)}, ${idle}, ${hk} → per round: data Z error up to ${pct(Math.max(...p.qD))}, wrong check result up to ${pct(Math.max(...p.qM))}. ${p.st ? 'Space-time MWPM.' : 'MWPM per round.'}` : '<br><b>Hardware errors:</b> none (perfect gates, readout and idle).';
-    return `<b>Noise:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.${hw}`;
+    return `<b>Noise:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}${p.ancDrift ? ' and every ancilla' : ''}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.${hw}`;
   }
   const pct = x => (100 * x).toFixed(x < 0.001 ? 3 : 2) + '%';
   function summary() {
@@ -687,10 +734,13 @@
     const lat = [], byRound = Array(NR).fill(0), evRound = Array(NR).fill(0), ancAny = Array(nx).fill(0), ancEv = Array(nx).fill(0), zRate = Array(nq).fill(0);
     let det = 0, done = 0, fails = 0, zShots = 0, mTot = 0, gTot = 0, hTot = 0;
     const ck = { mTP: 0, mMiss: 0, mFA: 0, mOther: 0, hN: 0, hTP: 0, shotsMiss: 0, failMiss: 0, shotsClean: 0, failClean: 0 };
+    // Memory analysis (hidden truth): drift errors per round, the same qubit hit in rounds r and r' (r < r'),
+    // run lengths of consecutive rounds hit, and how many rounds until a neighbouring X check fires.
+    const act = p.active, dRound = new Float64Array(NR), dJoint = new Float64Array(NR * NR), streak = new Float64Array(NR + 1), delay = new Float64Array(5);
     const logR = Array(NR).fill(0);
     // For the Results tab: detections per (round, check), pair coincidences of detectors (for p_ij),
     // and Z errors by source: drift, gate, idle, hook.
-    const K = NR * nx, detRC = new Float64Array(K), pair = new Float64Array(K * K), src = [0, 0, 0, 0];
+    const K = NR * nx, detRC = new Float64Array(K), pair = new Float64Array(K * K), src = [0, 0, 0, 0, 0, 0];
     const chunk = () => {
       if (id !== runId) return;
       const end = Math.min(SHOTS, done + 100);
@@ -700,7 +750,19 @@
         const evk = [];
         o.d.forEach((dd, r) => { let n = 0; for (let i = 0; i < nx; i++) if (dd[i]) { n++; ancEv[i]++; seen[i] = 1; evk.push(r * nx + i); } if (n) byRound[r]++; evRound[r] += n; });
         for (let a = 0; a < evk.length; a++) { detRC[evk[a]]++; for (let b = a + 1; b < evk.length; b++) pair[evk[a] * K + evk[b]]++; }
-        for (let k = 0; k < 4; k++) src[k] += o.src[k];
+        for (let k = 0; k < 6; k++) src[k] += o.src[k];
+        for (const q of act) {
+          let run = 0;
+          for (let r = 0; r < NR; r++) {
+            if (o.dflips[r][q]) {
+              dRound[r]++; run++;
+              for (let r2 = r + 1; r2 < NR; r2++) if (o.dflips[r2][q]) dJoint[r * NR + r2]++;
+              let t = r; while (t < NR && !L.xOf[q].some(i => o.d[t][i])) t++;
+              delay[t >= NR ? 4 : Math.min(3, t - r)]++;
+            } else if (run) { streak[run]++; run = 0; }
+          }
+          if (run) streak[run]++;
+        }
         seen.forEach((v, i) => ancAny[i] += v);
         o.flips.forEach(f => { for (let q = 0; q < nq; q++) zRate[q] += f[q]; });
         if (o.first) { det++; lat.push(o.first.t - p.tn); }
@@ -724,8 +786,9 @@
         latHistPerCycle: hist, byRound, evRound, logR, ancAny, ancEv, zRate,
         totalEv: ancEv.reduce((a, b) => a + b, 0), totalZ: zRate.reduce((a, b) => a + b, 0),
         mTot, gTot, hTot, check: p.st ? ck : null,
-        detRC: Array.from(detRC), pairs: sparsePairs(pair, K), src: { drift: src[0], gate: src[1], idle: src[2], hook: src[3] },
-        timing: { T: p.T, res: p.s.res, tn: p.tn, dur: p.dur, td: p.td, noDecay: p.noDecay, type: p.type, tc: p.tc, fMHz: p.fMHz, corr: p.corr, nNoisy: p.active.length },
+        mem: { nAct: act.length, dRound: Array.from(dRound), dJoint: Array.from(dJoint), streak: Array.from(streak), delay: Array.from(delay) },
+        detRC: Array.from(detRC), pairs: sparsePairs(pair, K), src: { drift: src[0], gate: src[1], idle: src[2], hook: src[3], ancRead: src[4], ancKick: src[5] },
+        timing: { T: p.T, res: p.s.res, sA: Math.min(...p.sTc), sB: Math.max(...p.sTc), act: p.active.slice(), tn: p.tn, dur: p.dur, td: p.td, noDecay: p.noDecay, type: p.type, tc: p.tc, fMHz: p.fMHz, corr: p.corr, nNoisy: p.active.length + (p.ancDrift ? 1 : 0), ancDrift: p.ancDrift },
         hw: { pm: p.pm, p2: p.p2, p1: p.p1, T2_us: p.T2, hook: p.hook, pIdle: p.pI, decoder: p.st ? 'space-time' : 'per-round' }
       }, recs);
     };
@@ -947,7 +1010,7 @@
   $('ou-q').onchange = () => { $('ou-q').dataset.auto = '0'; renderOU(); document.dispatchEvent(new Event('slab:shot')); };
   $('ou-new').onclick = () => { stop(); newShot(); };
   // Tabs: Lab, Results, OU noise, Model. Links with data-goto="<tab>" switch tabs too.
-  const TABS = ['lab', 'results', 'ou', 'model'];
+  const TABS = ['lab', 'results', 'noise', 'ou', 'model'];
   function showTab(name) {
     TABS.forEach(n => { $('tab-' + n).hidden = n !== name; });
     document.querySelectorAll('.tabs button').forEach(b2 => { const on = b2.dataset.tab === name; b2.classList.toggle('on', on); b2.setAttribute('aria-selected', on); });
@@ -958,7 +1021,7 @@
   document.querySelectorAll('[data-goto]').forEach(a => a.onclick = e => { e.preventDefault(); showTab(a.dataset.goto); window.scrollTo(0, 0); });
 
   // ---------------- the Lab settings as one object (used by the Results tab for sweeps and budgets) ----------------
-  const INPUT_KEYS = ['tn', 'dur', 'td', 'f', 'type', 'tc', 'corr', 'prop', 'hop', 'keep', 'maxh', 'reset', 'h', 'cnot', 'ro', 'delay', 'T'];
+  const INPUT_KEYS = ['tn', 'dur', 'td', 'f', 'type', 'tc', 'corr', 'ancdrift', 'prop', 'hop', 'keep', 'maxh', 'reset', 'h', 'cnot', 'ro', 'delay', 'T'];
   function getInputs() {
     const o = { d: D, noisy: sel.map((v, q) => v ? q : -1).filter(q => q >= 0) };
     INPUT_KEYS.forEach(k => { const el = $(ids[k]); o[k === 'f' ? 'f_MHz' : k] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' ? el.value : +el.value); });
@@ -972,6 +1035,7 @@
     $('sl-d').value = o.d; setDistance(o.d);
     sel = sel.map((_, q) => o.noisy.includes(q)); drawPicker();
     INPUT_KEYS.forEach(k => { const el = $(ids[k]), v = o[k === 'f' ? 'f_MHz' : k]; if (v === undefined) return; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; label(k); });
+    $(ids.ancdrift).checked = !!o.ancdrift;           // settings saved before ancilla drift existed: off
     // Settings without hardware errors load as 0.
     ERR_KEYS.forEach(k => { $(ids[k]).value = +((o[k] || 0) * 100).toPrecision(6); });
     $(ids.T2).value = o.T2_us || 0; $(ids.hook).checked = !!o.hook;

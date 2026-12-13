@@ -231,6 +231,10 @@
     const N = S.shots;
     if (!S.src) return '';
     const rows = SRC.map(([k, lab, col]) => ({ label: lab, value: S.src[k] / N, color: col, text: (S.src[k] / N).toFixed(3), tip: `${lab}: ${(S.src[k] / N).toFixed(3)} Z errors per shot (${S.src[k].toLocaleString()} in ${N.toLocaleString()} shots)` }));
+    if (S.src.ancRead || S.src.ancKick) {
+      rows.push({ label: 'Ancilla drift: Z kicks', value: (S.src.ancKick || 0) / N, color: 'var(--s1)', text: ((S.src.ancKick || 0) / N).toFixed(3), tip: `Data-qubit Z errors kicked back from drifting Z-check ancillas: ${((S.src.ancKick || 0) / N).toFixed(3)} per shot` });
+      rows.push({ label: 'Ancilla drift: readouts', value: (S.src.ancRead || 0) / N, color: 'var(--s1)', text: ((S.src.ancRead || 0) / N).toFixed(3), tip: `X-check readouts turned by ancilla drift: ${((S.src.ancRead || 0) / N).toFixed(3)} per shot (also counted in wrong readouts)` });
+    }
     rows.push({ label: 'Wrong readouts', value: (S.mTot || 0) / N, color: 'var(--s5)', text: ((S.mTot || 0) / N).toFixed(3), tip: `Wrong readouts: ${((S.mTot || 0) / N).toFixed(3)} per shot` });
     const budget = cur && cur.budget ? budgetChart(cur.budget) : '';
     return panel('res-src', 'Where the errors come from',
@@ -394,7 +398,7 @@
     const orig = SLAB.getInputs(), n = Math.max(500, Math.min(20000, Math.round(+$('res-bn').value || 5000)));
     const cases = [
       { key: 'all', label: 'everything on', f: o => o },
-      { key: 'drift', label: 'without drift', f: o => { o.noisy = []; } },
+      { key: 'drift', label: 'without drift', f: o => { o.noisy = []; o.ancdrift = false; } },
       { key: 'gate', label: 'without gate errors', f: o => { o.p2 = 0; o.p1 = 0; } },
       { key: 'idle', label: 'without idle dephasing', f: o => { o.T2_us = 0; } },
       { key: 'hook', label: 'without hook errors', f: o => { o.hook = false; } },
@@ -424,6 +428,9 @@
   // Opening the tab with nothing to show runs a first batch, so the figures appear straight away.
   const tabBtn = document.getElementById('tabbtn-results');
   if (tabBtn) tabBtn.addEventListener('click', () => { if (!cur && !busy && !/Running/.test($('sl-stats').innerText)) { runLab(5000); $('res-runmsg').textContent = 'No run yet, so running 5,000 shots with the Lab settings…'; } });
+
+  // Shared with js/noise.js (the "Noise from detections" tab).
+  window.RESCHART = { lineChart, barChart, heatmap, panel, fmtPct, esc, epsOf, se, download };
 
   let nextId = 1;
   document.addEventListener('slab:stats', e => {

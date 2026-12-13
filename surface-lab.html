@@ -45,7 +45,7 @@
   .tabs { display: flex; gap: 6px; margin: 16px 0 0; border-bottom: 1px solid var(--border); }
   .tabs button { border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 600; color: var(--text2); margin-bottom: -1px; background: var(--bg); }
   .tabs button.on { color: var(--accent); background: var(--surface); border-color: var(--border-strong); border-bottom: 1px solid var(--surface); }
-  #tab-ou, #tab-lab, #tab-model, #tab-results { padding-top: 16px; }
+  #tab-ou, #tab-lab, #tab-model, #tab-results, #tab-noise { padding-top: 16px; }
   /* Results tab charts. Series colours: validated categorical slots (CVD-safe, adjacent order), light and dark. */
   .viz { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --seq-lo: var(--surface); --seq-hi: #0e3d7e; }
   @media (prefers-color-scheme: dark) { .viz { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --seq-hi: #84b9f3; } }
@@ -110,6 +110,7 @@
   <div class="tabs" role="tablist">
     <button role="tab" id="tabbtn-lab" class="on" aria-selected="true" data-tab="lab">Lab</button>
     <button role="tab" id="tabbtn-results" aria-selected="false" data-tab="results">Results</button>
+    <button role="tab" id="tabbtn-noise" aria-selected="false" data-tab="noise">Noise from detections</button>
     <button role="tab" id="tabbtn-ou" aria-selected="false" data-tab="ou">OU noise: how it works</button>
     <button role="tab" id="tabbtn-model" aria-selected="false" data-tab="model">Model</button>
   </div>
@@ -204,6 +205,9 @@
 <!-- ============ RESULTS TAB (filled by js/results.js) ============ -->
 <div class="lab" id="tab-results" hidden></div>
 
+<!-- ============ NOISE FROM DETECTIONS TAB (filled by js/noise.js) ============ -->
+<div class="lab" id="tab-noise" hidden></div>
+
 <!-- ============ MODEL TAB ============ -->
 <div class="lab" id="tab-model" hidden>
   <div class="step">
@@ -227,6 +231,7 @@
       <li>Each chosen data qubit gets a frequency error δω(t) = 2πf · env(t) · ξ(t). It turns the qubit by θ = ∫δω dt (1 ns steps).</li>
       <li>ξ(t) = 1 for steady noise, or an Ornstein–Uhlenbeck process with memory τ<sub>c</sub>. "Independent" gives each qubit its own ξ; "common-mode" uses one ξ for all (spatially correlated noise).</li>
       <li>At each sample the phase picked up since the last one becomes a Z error with P = sin²(Δθ/2), and the phase resets. The <a href="#" data-goto="ou">OU noise tab</a> walks through this step by step.</li>
+      <li><b>Drift on the ancillas</b> (optional): every ancilla gets the same kind of drift. An X-check ancilla is in the X basis from its first H to the end of its CNOTs; the phase θ it picks up there flips its readout with sin²(θ/2), so with long memory the same check reads out wrong several rounds in a row. A Z-check ancilla's phase between CNOTs k and k+1 kicks a Z onto the data qubits of its remaining CNOTs, like a hook error. The ancilla is reset every round; the drift keeps its memory. The decoder is not told about this drift.</li>
       <li>For "Run", OU noise is drawn every min(10 ns, τc/20, t<sub>d</sub>/20) and interpolated linearly in between (the animated shot uses 1 ns steps).</li>
     </ul>
   </div>
@@ -307,6 +312,7 @@
         <div class="f"><label for="sl-corr">Between qubits (OU)</label><span></span>
           <select id="sl-corr"><option value="indep">Independent: each qubit its own fluctuation</option><option value="common">Common-mode: same fluctuation on all (correlated)</option></select></div>
         </div>
+        <label class="chk"><input type="checkbox" id="sl-ancdrift"> Drift also on the ancillas <span class="note">(same strength, memory and timing; X-check ancillas then read out wrong in streaks)</span></label>
         <details class="sub">
           <summary>When it happens <span class="sum" id="sum-burst"></span></summary>
           <div class="f"><label for="sl-tn">Onset time t<sub>n</sub></label><span class="val" id="sl-tnv"></span>
@@ -421,5 +427,6 @@
 <script src="js/surface-lab.js"></script>
 <script src="js/ou-tutorial.js"></script>
 <script src="js/results.js"></script>
+<script src="js/noise.js"></script>
 </body>
 </html>
