@@ -276,6 +276,7 @@
     root.innerHTML = `<div class="viz">${h}</div>`;
     typeset(root);
     wireRecon();
+    if (window.NZANIM && cur && cur.E && $('nz-anim-host')) NZANIM.attach($('nz-anim-host'), { key: cur, E: cur.E, inputs: cur.inputs, paramsFor });
     $('nz-run').onclick = () => runLab(20000);
     $('nz-setup').onclick = () => { if (busy) return; const o = SLAB.getInputs(); Object.assign(o, { noisy: Array.from({ length: o.d * o.d }, (_, q) => q), type: 'ou', corr: 'indep', tn: 0, dur: 9000, td: 20000, prop: false }); SLAB.setInputs(o); runLab(20000); };
   }
@@ -307,6 +308,9 @@
       ${row('Amplitude, \\(f\\)', seen ? `${E.fEst.toFixed(1)} kHz` : `≥ ${fLong.toFixed(1)} kHz`, `${E.f.toFixed(1)} kHz`, seen ? rel(E.fEst, E.f) : 'lower bound only, since \\(\\tau_c\\) is not resolved')}
       </table></div>
       <p class="look" style="margin:6px 0 0">${seen ? 'Both parameters of the drift were recovered from the detection events. Repeated runs of 20,000 shots scatter by about ±10% in \\(\\tau_c\\), somewhat more than the quoted range.' : `The error probability was recovered, but the correlation between rounds is below the statistical noise of this run${E.kFrom === 2 ? ', partly because readout errors rule out the one-round gap' : ''}. More shots, or a longer \\(\\tau_c\\), are needed.`}</p></div>`;
+
+    // ---------- animated walkthrough ----------
+    h += `<div class="panel nz-body"><h3 class="nz-h">Animated walkthrough</h3><p class="nz-sub">From detection events to a rebuilt drift, step by step, ending with the true and rebuilt drift running side by side. Sections 1\u20133 below give the equations and the numbers.</p><div id="nz-anim-host"></div></div>`;
 
     // ---------- section 1: amplitude ----------
     const fChart = (() => {
