@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daman Singh · M.S. thesis · Time-correlated noise and surface-code decoding</title>
 <meta name="description" content="M.S. thesis research by Daman Singh: how time-correlated noise in superconducting qubits affects surface-code decoding.">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
 <style>
   body { font-size: 17px; }
   .landing { max-width: 900px; margin: 0 auto; padding: 0 24px 64px; }
@@ -63,7 +63,7 @@
     <h2>Three pages, in this order</h2>
     <div class="cards">
       <article class="card main"><span class="num">1 · 5-minute read</span><h3>Research summary</h3><p>The question, the noise model, a worked example, what is done and what comes next.</p><a href="report.html">Read the summary →</a></article>
-      <article class="card"><span class="num">2 · Interactive</span><h3>Surface Code Lab</h3><p>Add drifting noise to a distance-3 or 5 surface code and watch the stabilizers and decoder respond, round by round.</p><a href="surface-lab.html">Open the lab →</a></article>
+      <article class="card"><span class="num">2 · Interactive</span><h3>Surface Code Lab</h3><p>Add drifting noise and Willow-level hardware errors to a distance-3 or 5 surface code, watch the stabilizers and decoder respond, and estimate the drift back from the detection events.</p><a href="surface-lab.html">Open the lab →</a></article>
       <article class="card"><span class="num">3 · Tutorial</span><h3>Step-by-step walkthrough</h3><p>Seven short steps, each with a live simulation, from one qubit's phase error to decoding a distance-3 code.</p><a href="walkthrough.html">Start the walkthrough →</a></article>
     </div>
   </section>
@@ -81,15 +81,26 @@
   </section>
 
   <section class="landing-section">
+    <div class="eyebrow">Results so far</div>
+    <h2>What the simulations show</h2>
+    <ul class="status">
+      <li><span class="badge b-val">Result</span><span><b>Memory alone does not weaken error suppression.</b> With the number of drift errors held fixed and each qubit drifting on its own, the distance-5 code suppresses errors by the same factor at every correlation time tested (Λ = 1.25 to 1.29 for strong drift, 1.81 to 1.97 for weak drift), and longer memory even lowers the logical error rate slightly.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The drift can be measured from detection events alone.</b> Its correlation time is recovered within 10% and its amplitude within 2 kHz, from 2 µs up with Willow-level errors and 100,000 shots (from 1 µs with perfect hardware), with no false detections in 30 runs.</span></li>
+      <li><span class="badge b-val">Result</span><span><b>The rebuilt noise matches the original.</b> Noise rebuilt from the estimates reproduces the correlations across rounds and 91 to 98% of the individual detection events.</span></li>
+    </ul>
+    <p class="note" style="margin:10px 0 0">Details, tables and limitations are in the <a href="report.html#results" style="color:var(--accent)">research summary</a>; the lab's Results tab holds the validation data.</p>
+  </section>
+
+  <section class="landing-section">
     <div class="eyebrow">Status</div>
     <h2>What is done and what comes next</h2>
     <ul class="status">
-      <li><span class="badge b-impl">Implemented</span><span>Ornstein–Uhlenbeck noise-to-syndrome model, gate-timing experiments and syndrome-history statistics, in the Surface Code Lab (distance 3 and 5) and the walkthrough.</span></li>
+      <li><span class="badge b-impl">Implemented</span><span>Ornstein–Uhlenbeck noise-to-syndrome model with gate timing, the Z-type part of readout, gate, idle and hook errors at Willow's rates, and exact space-time MWPM decoding, in the Surface Code Lab (distance 3 and 5).</span></li>
       <li><span class="badge b-impl">Implemented</span><span>Multi-round distance-3, 5 and 7 surface-code circuits in Stim, decoded with PyMatching, with an independent-noise baseline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>).</span></li>
       <li><span class="badge b-val">Validated</span><span>The phase model, checked against a QuTiP simulation of the qubit under the same noise.</span></li>
-      <li><span class="badge b-prog">In progress</span><span>Collecting simulation data to measure how temporal noise correlations appear in syndrome histories.</span></li>
-      <li><span class="badge b-plan">Planned</span><span>Completing the distance-3, 5 and 7 comparisons with drifting (Ornstein–Uhlenbeck) noise in Stim, against the independent-noise baseline.</span></li>
-      <li><span class="badge b-plan">Planned</span><span>Testing decoder models that use temporal correlations, including error weights estimated from the syndrome history.</span></li>
+      <li><span class="badge b-val">Validated</span><span>Estimating the drift's correlation time and amplitude from detection events alone, checked in repeated simulations with known noise.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>Repeating the logical-error comparison with drift shared by neighboring qubits.</span></li>
+      <li><span class="badge b-plan">Planned</span><span>A decoder that uses the drift parameters estimated from the syndrome history, then the distance-3, 5 and 7 comparisons in Stim against the independent-noise baseline.</span></li>
     </ul>
   </section>
 

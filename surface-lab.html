@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Surface Code Lab · Noise on every data qubit of a distance-d surface code</title>
 <meta name="description" content="Distance-3 and distance-5 rotated surface code: choose which data qubits get phase noise and watch every qubit rotate and every X stabilizer fire.">
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
+<link rel="stylesheet" href="vendor/katex/katex.min.css?v=20261213b">
 <style>
   .err { font-size: 13px; color: var(--coral-dark); }
   input[type=number] { font: inherit; font-size: 14px; width: 90px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
@@ -128,7 +128,8 @@
         <li><b>Lattice.</b> Orange shows the frequency shift on each data qubit; blue marks show when each data qubit is sampled.</li>
         <li><b>One round.</b> Phase accumulates between samples, becomes a Z error with probability sin²(θ/2), and may change an X-stabilizer outcome.</li>
         <li><b>Many shots.</b> Press <b>Run</b> to measure the logical error rate, the detection probability and the detection latency, and to browse the syndrome history of every shot.</li>
-        <li><b>Noise characterization.</b> Estimates the drift amplitude and correlation time from detection events alone, step by step.</li>
+        <li><b>Noise characterization.</b> Estimates the drift amplitude and correlation time from detection events alone, step by step, with an animated walkthrough and a check that the rebuilt noise reproduces the original. It opens on a saved run; your own runs are kept in your browser.</li>
+        <li><b>Results.</b> The latest run's estimates against the true values, and the validation study behind the method.</li>
         <li><b>OU noise tutorial</b> and <b>Model details.</b> The drift model and every assumption of the simulation.</li>
       </ol>
     </details>
@@ -425,15 +426,15 @@
 
 <footer>Decoding Drifting Noise · Surface Code Lab</footer>
 
-<script src="vendor/katex/katex.min.js"></script>
-<script src="vendor/katex/contrib/auto-render.min.js"></script>
-<script src="js/common.js"></script>
-<script src="js/matching.js"></script>
-<script src="js/surface-lab.js"></script>
-<script src="js/ou-tutorial.js"></script>
-<script src="js/results.js"></script>
-<script src="js/noise.js"></script>
-<script src="js/noise-anim.js"></script>
+<script src="vendor/katex/katex.min.js?v=20261213b"></script>
+<script src="vendor/katex/contrib/auto-render.min.js?v=20261213b"></script>
+<script src="js/common.js?v=20261213b"></script>
+<script src="js/matching.js?v=20261213b"></script>
+<script src="js/surface-lab.js?v=20261213b"></script>
+<script src="js/ou-tutorial.js?v=20261213b"></script>
+<script src="js/results.js?v=20261213b"></script>
+<script src="js/noise.js?v=20261213b"></script>
+<script src="js/noise-anim.js?v=20261213b"></script>
 <script>if (window.SLTYPESET) { SLTYPESET(document.getElementById('tab-model')); SLTYPESET(document.getElementById('tab-lab')); }</script>
 </body>
 </html>

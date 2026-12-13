@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Decoding Drifting Noise · Interactive walkthrough by Daman Singh</title>
 <meta name="description" content="Interactive walkthrough of how phase noise on a transmon qubit becomes stabilizer detection events and how a decoder corrects it.">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
 <style>
   .start { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0 10px; }
   .start a { display: block; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; text-decoration: none; color: var(--text2); font-size: 14px; }
@@ -232,7 +232,7 @@
     <tr><td>τ_qubit</td><td>How long the noise history remains in the qubit phase</td></tr>
     <tr><td>τ_syndrome</td><td>Correlation time remaining in the detection events after repeated measurement</td></tr>
   </table>
-  <p>The decoder only has access to τ_syndrome, so the first task is to measure how τc maps to τ_syndrome.</p>
+  <p>The decoder only has access to τ_syndrome, so the first task is to measure how τc maps to τ_syndrome. In the Surface Code Lab this is now done: for weak drift, errors k rounds apart are correlated as e<sup>−2kT/τc</sup>, so τ_syndrome is about τc/2, and τc can be recovered from the detection events (see the <a href="report.html#results" style="color:var(--accent)">research summary</a>).</p>
   <h3>Experiment plan</h3>
   <table class="simple">
     <tr><th>Stage</th><th>Setup</th><th>Purpose</th></tr>
@@ -241,19 +241,21 @@
     <tr><td>P2</td><td>Constant frequency offset</td><td>Adds phase build-up time</td></tr>
     <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on latency</td></tr>
     <tr><td>P4</td><td>Sweep T and τc</td><td>Identify the regime change</td></tr>
-    <tr><td>P5</td><td>Inference from many shots</td><td>Recover phase per round</td></tr>
-    <tr><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τc</td></tr>
-    <tr><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights reduce the logical error rate</td></tr>
+    <tr><td>P5</td><td>Inference from many shots</td><td>Estimate τc and f from the detection events (validated)</td></tr>
+    <tr><td>P6</td><td>Distance-3 and 5 codes with space-time MWPM</td><td>Logical error rate versus τc at a fixed error rate (done)</td></tr>
+    <tr><td>P7</td><td>Drift shared by neighboring qubits</td><td>Test whether spatially correlated drift breaks the decoder (planned)</td></tr>
+    <tr><td>P8</td><td>Correlation-aware decoder</td><td>Test whether weights from the estimated drift reduce the logical error rate (planned)</td></tr>
   </table>
-  <h3>Scope of this simulation</h3>
+  <h3>Scope of this walkthrough</h3>
+  <p>This walkthrough keeps each link simple so it can be followed step by step. The <a href="surface-lab.html" style="color:var(--accent)">Surface Code Lab</a> goes further: it adds the Z-type part of gate, readout, idle and hook errors at Willow's rates, runs the full distance-3 and 5 X-check circuits over repeated noisy rounds, and decodes with exact space-time MWPM.</p>
   <table class="simple">
-    <tr><th>Link in the chain</th><th>Implemented here</th><th>Not yet implemented</th></tr>
+    <tr><th>Link in the chain</th><th>In this walkthrough</th><th>Beyond this walkthrough</th></tr>
     <tr><td>Physical fluctuation</td><td>Frequency shift δω(t): steady or OU (variance-normalized)</td><td>Flux, charge and TLS sources with device susceptibilities; 1/f and telegraph spectra</td></tr>
     <tr><td>H(t)</td><td>Two-level H = ħδω(t)Z/2 in the rotating frame</td><td>Multilevel transmon Hamiltonian, gate pulses, couplers, crosstalk</td></tr>
     <tr><td>Qubit evolution</td><td>Exact phase evolution U = e<sup>−iθZ/2</sup>, single qubits</td><td>Numerical evolution with T₁/T₂ (Lindblad), leakage, entangled multi-qubit state</td></tr>
-    <tr><td>Circuit fault</td><td>Projection to a Z error with P = sin²(θ/2) at the CNOT sample time</td><td>Gate and measurement errors, hook errors from the CNOT order</td></tr>
-    <tr><td>Syndrome</td><td>Weight-4 parity, repeated rounds, detection events, timing</td><td>Full distance-3 circuit with all stabilizers and noisy measurement</td></tr>
-    <tr><td>Decoder</td><td>MWPM on one perfect round (teaching example)</td><td>Space-time MWPM over repeated noisy rounds with correlation-aware weights</td></tr>
+    <tr><td>Circuit fault</td><td>Projection to a Z error with P = sin²(θ/2) at the CNOT sample time</td><td>Gate, measurement and hook errors (Z-type parts in the Surface Code Lab)</td></tr>
+    <tr><td>Syndrome</td><td>Weight-4 parity, repeated rounds, detection events, timing</td><td>Full distance-3 and 5 circuits with noisy measurement (in the Surface Code Lab)</td></tr>
+    <tr><td>Decoder</td><td>MWPM on one perfect round (teaching example)</td><td>Space-time MWPM over repeated noisy rounds (in the Surface Code Lab); correlation-aware weights (planned)</td></tr>
   </table>
   <h3>Confounding effects</h3>
   <p>Gate scheduling, measurement errors, gradual phase build-up, one error triggering two stabilizers, and error cancellation can all produce apparent correlations in the detection record. The simulation therefore stores the true noise history separately from the decoder-visible data, so every inference can be checked against ground truth.</p>
@@ -266,12 +268,12 @@
   Decoding Drifting Noise · Daman Singh, M.S. thesis research at San José State University (advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza). <a href="report.html" style="color:var(--accent)">Research summary</a> · Parameter values are illustrative. <a href="surface-lab.html" style="color:var(--accent)">Surface Code Lab</a>
 </footer>
 
-<script src="js/common.js"></script>
-<script src="js/ch1-phase.js"></script>
-<script src="js/ch2-tilt.js"></script>
-<script src="js/ch3-check.js"></script>
-<script src="js/ch4-zeno.js"></script>
-<script src="js/ch5-schedule.js"></script>
-<script src="js/ch6-mwpm.js"></script>
+<script src="js/common.js?v=20261213b"></script>
+<script src="js/ch1-phase.js?v=20261213b"></script>
+<script src="js/ch2-tilt.js?v=20261213b"></script>
+<script src="js/ch3-check.js?v=20261213b"></script>
+<script src="js/ch4-zeno.js?v=20261213b"></script>
+<script src="js/ch5-schedule.js?v=20261213b"></script>
+<script src="js/ch6-mwpm.js?v=20261213b"></script>
 </body>
 </html>

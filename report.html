@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Research summary · Decoding Drifting Noise</title>
 <meta name="description" content="A short research summary by Daman Singh: how time-correlated qubit noise shows up in surface-code error correction.">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
 <style>
   /* Page-specific reading layout */
   body { font-size: 18px; line-height: 1.75; }
@@ -43,7 +43,7 @@
   table.simple th { text-align: left; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2); font-weight: 600; padding: 10px 12px; border-bottom: 2px solid var(--border-strong); }
   table.simple td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
   table.simple tr.hi td { background: var(--accent-bg); }
-  table.simple td.num { font-variant-numeric: tabular-nums; }
+  table.simple td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   figure { margin: 20px 0 24px; }
   figure img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
   figcaption { font-size: 15px; color: var(--text2); margin-top: 10px; line-height: 1.55; }
@@ -66,22 +66,23 @@
   <div class="kicker">Research summary · M.S. thesis, San José State University</div>
   <h1>When qubit noise has memory</h1>
   <p>How slowly drifting noise in superconducting qubits shows up in surface-code error correction, and what a decoder could do about it.</p>
-  <p class="byline"><b>Daman Singh</b> · M.S. Quantum Technology · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza · November 2026</p>
+  <p class="byline"><b>Daman Singh</b> · M.S. Quantum Technology · Advisors: Prof. Hilary Hurst and Prof. Robert Morelos-Zaragoza · December 2026</p>
   <p class="note links"><a href="./">← Research home</a> &nbsp;·&nbsp; <a href="surface-lab.html">Open the Surface Code Lab →</a> &nbsp;·&nbsp; <a href="https://github.com/D51ngh/MS-thesis">Code on GitHub</a></p>
   <div class="glance">
     <div><b>The problem</b>Real qubit noise drifts and lingers, but most decoders assume each round of errors is independent.</div>
     <div><b>The question</b>How much of the noise's memory reaches the error-correction record, and can a decoder use it?</div>
-    <div><b>So far</b>An initial noise-to-syndrome simulation framework, an interactive Surface Code Lab, and a QuTiP check of the phase model.</div>
+    <div><b>So far</b>A noise-to-syndrome simulation with realistic hardware errors, a method that recovers the drift's memory from detection events alone, and a QuTiP check of the phase model.</div>
   </div>
-  <p class="note" style="margin-top:14px"><b>Current work:</b> collecting simulation data to measure how temporal noise correlations appear in syndrome histories.</p>
+  <p class="note" style="margin-top:14px"><b>Next:</b> drift that is shared by neighboring qubits, and a decoder that uses the drift parameters estimated from the syndrome history.</p>
 </header>
 
 <nav class="toc"><div class="inner">
   <a href="#why">1 · Why it matters</a>
   <a href="#model">2 · Model</a>
   <a href="#example">3 · Worked example</a>
-  <a href="#next">4 · Next steps</a>
-  <a href="#limits">5 · Limitations</a>
+  <a href="#results">4 · Results</a>
+  <a href="#next">5 · Next steps</a>
+  <a href="#limits">6 · Limitations</a>
   <a href="#me">About me</a>
 </div></nav>
 
@@ -142,8 +143,38 @@
   <div class="plain"><b>What this shows:</b> the noise lasted about 7 µs, yet this shot left only one detection event. Once the qubit flipped in round 2 it stayed flipped. The large phases in rounds 3 and 4 could have flipped it back, but by chance they didn't. Because each outcome is random, a single shot can hide the noise's memory. That is why the lab collects statistics over many shots, and why a correlation-aware decoder has to learn the pattern across many rounds.</div>
 </section>
 
-<section class="chapter" id="next">
+<section class="chapter" id="results">
   <div class="kicker">4</div>
+  <h2>What the simulations show</h2>
+  <p>Two questions have been answered in simulation so far. Both use the Surface Code Lab with independent OU drift on every data qubit and Willow-level hardware errors: 0.77% readout, 0.33% two-qubit gate and 0.035% single-qubit gate error, T<sub>2</sub> = 89 µs, and hook errors. Only the Z-type part of each error is simulated, and decoding is space-time minimum-weight perfect matching over 8 rounds.</p>
+
+  <h3 class="sub">Result 1 · Memory alone does not weaken error suppression</h3>
+  <p>A longer correlation time also produces more errors, so a fair comparison has to fix the error rate. Here the drift amplitude f was set at each τ<sub>c</sub> so that every setting gives the same number of drift errors; any difference that remains comes from when the errors happen, not how many there are. Each value is 60,000 shots. Λ is the suppression factor, the logical error per round at distance 3 divided by that at distance 5.</p>
+  <table class="simple">
+    <tr><th>Drift</th><th>τ<sub>c</sub></th><th>f</th><th>Logical error, d = 3</th><th>Logical error, d = 5</th><th>Λ</th></tr>
+    <tr><td rowspan="3">Strong</td><td class="num">100 ns</td><td class="num">129.9 kHz</td><td class="num">21.99%</td><td class="num">18.38%</td><td class="num">1.26 ± 0.02</td></tr>
+    <tr><td class="num">500 ns</td><td class="num">73.2 kHz</td><td class="num">22.12%</td><td class="num">18.61%</td><td class="num">1.25 ± 0.02</td></tr>
+    <tr><td class="num">2 µs</td><td class="num">60.0 kHz</td><td class="num">21.16%</td><td class="num">17.26%</td><td class="num">1.29 ± 0.02</td></tr>
+    <tr><td rowspan="3">Weak</td><td class="num">100 ns</td><td class="num">65.1 kHz</td><td class="num">7.71%</td><td class="num">4.40%</td><td class="num">1.81 ± 0.05</td></tr>
+    <tr><td class="num">500 ns</td><td class="num">37.0 kHz</td><td class="num">8.03%</td><td class="num">4.23%</td><td class="num">1.97 ± 0.05</td></tr>
+    <tr><td class="num">2 µs</td><td class="num">30.0 kHz</td><td class="num">7.67%</td><td class="num">4.13%</td><td class="num">1.92 ± 0.05</td></tr>
+  </table>
+  <div class="plain"><b>What this shows:</b> at a fixed error rate, the suppression factor does not change with τ<sub>c</sub> beyond about two standard errors, at either drift strength. Longer memory even lowers the logical error rate slightly (at distance 5, 18.38% to 17.26%, about five standard errors). When each qubit drifts on its own, the number of errors matters far more to the decoder than their timing. Drift on the ancillas, which makes readout errors repeat, behaves the same way (Λ = 1.61 to 1.68). Drift shared by neighboring qubits is the next test, since it could form error chains the decoder does not expect.</div>
+
+  <h3 class="sub">Result 2 · The drift can be measured from the detection events alone</h3>
+  <p>The memory of the drift leaves a trace in the syndrome record: a check that fired is more likely to fire again a few rounds later. I built an estimator that uses only the detection events. Pairs of neighboring checks give the error probability per round; the correlation of each check with itself across rounds, fitted to the OU model, gives τ<sub>c</sub>; and the two together give f. It was validated in repeated simulations where the true values are known (distance 3, drift error probability 3% per round, 3 to 10 runs per setting).</p>
+  <table class="simple">
+    <tr><th>Hardware</th><th>Shots</th><th>Shortest τ<sub>c</sub> resolved in every run</th><th>Accuracy when resolved</th></tr>
+    <tr><td>Perfect</td><td class="num">20,000</td><td class="num">1 µs</td><td>τ<sub>c</sub> within 3%, f within 1 kHz</td></tr>
+    <tr><td>Willow-level</td><td class="num">20,000</td><td class="num">5 µs</td><td>τ<sub>c</sub> within 10%, f within 2 kHz</td></tr>
+    <tr class="hi"><td>Willow-level</td><td class="num">100,000</td><td class="num">2 µs</td><td>τ<sub>c</sub> within 10%, f within 2 kHz</td></tr>
+  </table>
+  <p>The method never reported a correlation time in 30 runs whose drift had effectively no memory. Readout errors set the limit: a wrong readout makes a check fire twice in a row, which looks like memory, so the one-round gap has to be left out. As a final check, noise rebuilt from the estimates reproduces the original record: the correlations across rounds pass a χ² test (p = 0.06 to 0.87) where a memoryless model with the same error rate fails (p &lt; 0.0001), and replaying the same shots with the rebuilt drift reproduces 91 to 98% of the individual detection events.</p>
+  <div class="plain"><b>What this shows:</b> the syndrome record carries enough information to measure the noise's memory, which a decoder could use without separate calibration experiments. The closest published work estimates error rates that drift slowly over an experiment [8]; this result concerns the memory within a single shot. The <a href="surface-lab.html" style="color:var(--accent)">Surface Code Lab</a> shows both results: the Noise characterization tab works through each step with a live run, and the Results tab collects the validation data.</div>
+</section>
+
+<section class="chapter" id="next">
+  <div class="kicker">5</div>
   <h2>Where this is going</h2>
   <p>The work is a ladder of experiments. Each stage adds one ingredient, so any change in behavior can be traced to its cause:</p>
   <table class="simple">
@@ -153,24 +184,25 @@
     <tr><td>P2</td><td>Constant frequency offset</td><td>Adds the time it takes phase to build up</td><td><span class="badge b-impl">Implemented</span></td></tr>
     <tr><td>P3</td><td>OU noise</td><td>Effect of noise memory on that delay</td><td><span class="badge b-impl">Implemented</span></td></tr>
     <tr><td>P4</td><td>Sweep cycle time and τ<sub>c</sub></td><td>Find where the behavior changes</td><td><span class="badge b-impl">Implemented</span></td></tr>
-    <tr><td>P5</td><td>Inference from many shots</td><td>Recover the phase in each round</td><td><span class="badge b-prog">In progress</span></td></tr>
-    <tr class="hi"><td>P6</td><td>Distance-3 code with MWPM</td><td>Logical error rate versus τ<sub>c</sub></td><td><span class="badge b-plan">Planned</span></td></tr>
-    <tr class="hi"><td>P7</td><td>Correlation-aware decoder</td><td>Test whether noise-informed weights lower the logical error rate</td><td><span class="badge b-plan">Planned</span></td></tr>
+    <tr><td>P5</td><td>Inference from many shots</td><td>Estimate τ<sub>c</sub> and f from the detection events (Result 2)</td><td><span class="badge b-val">Validated</span></td></tr>
+    <tr><td>P6</td><td>Distance-3 and 5 codes with space-time MWPM</td><td>Logical error rate versus τ<sub>c</sub> at a fixed error rate (Result 1)</td><td><span class="badge b-impl">Implemented</span></td></tr>
+    <tr class="hi"><td>P7</td><td>Drift shared by neighboring qubits</td><td>Test whether spatially correlated drift breaks the decoder</td><td><span class="badge b-plan">Planned</span></td></tr>
+    <tr class="hi"><td>P8</td><td>Correlation-aware decoder</td><td>Test whether weights from the estimated drift lower the logical error rate</td><td><span class="badge b-plan">Planned</span></td></tr>
   </table>
-  <p>Stages P0 to P4 are built into the interactive tools, including the Surface Code Lab, and the phase model is <span class="badge b-val">Validated</span> against QuTiP. A separate Python pipeline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>) already builds multi-round distance-3, 5 and 7 surface-code circuits in Stim and decodes them with space-time minimum-weight perfect matching (MWPM) in PyMatching, with an independent-noise baseline. <b>Current work:</b> collecting simulation data to measure how temporal noise correlations appear in syndrome histories. <b>Next stage (P6–P7):</b> complete the distance-3, 5 and 7 comparisons and test decoder models that use temporal correlations, including decoders whose error weights are estimated from the syndrome history itself.</p>
+  <p>Stages P0 to P6 are built into the Surface Code Lab, and the phase model is <span class="badge b-val">Validated</span> against QuTiP. A separate Python pipeline (<a href="https://github.com/D51ngh/Quantum-Correction" style="color:var(--accent)">Quantum-Correction</a>) builds multi-round distance-3, 5 and 7 surface-code circuits in Stim and decodes them with space-time MWPM in PyMatching, with an independent-noise baseline. <b>Next stages (P7 and P8):</b> repeat Result 1 with drift shared by neighboring qubits, and give the decoder the τ<sub>c</sub> and f estimated by Result 2 to see whether it lowers the logical error rate. Both will then be carried over to the Stim pipeline at distances 3, 5 and 7.</p>
 </section>
 
 <section class="chapter" id="limits">
-  <div class="kicker">5</div>
+  <div class="kicker">6</div>
   <h2>Limitations, stated plainly</h2>
-  <p>The model is deliberately simple, so that each step can be checked on its own. It uses a two-level qubit, and noise enters only through a frequency shift. It does not yet include:</p>
+  <p>The model is deliberately simple, so that each step can be checked on its own. Each qubit is a two-level system, and the drift enters only through a frequency shift. The Surface Code Lab adds the Z-type part of readout, gate, idle (T<sub>2</sub>) and hook errors at Willow's published rates. It does not include:</p>
   <ul class="limits">
     <li>the extra energy levels of a real transmon, or leakage into them</li>
-    <li>T₁ and T₂ decay</li>
-    <li>gate and measurement errors</li>
-    <li>the shared entangled state of a full surface code</li>
+    <li>T₁ decay (bit flips) and the X-type part of gate errors</li>
+    <li>crosstalk, and the shared entangled state of a full surface code</li>
+    <li>noise spectra other than OU, such as 1/f or telegraph noise</li>
   </ul>
-  <p>The MWPM decoder in the walkthrough is a one-round teaching example. Gate timings (1 µs cycle, 60 ns CNOT, 300 ns readout) are illustrative values, not measurements from a specific device.</p>
+  <p>All results so far are from simulation, with drift that is independent on each qubit and constant over a shot; they have not yet been tested on hardware data. The MWPM decoder in the walkthrough is a one-round teaching example; the Surface Code Lab uses exact space-time MWPM. Gate timings (1 µs cycle, 60 ns CNOT, 300 ns readout) are illustrative values, not measurements from a specific device.</p>
 </section>
 
 <section class="chapter" id="me">
@@ -190,13 +222,15 @@
     <li>O. Higgott, "PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching," <i>ACM Trans. Quantum Comput.</i> 3, 16 (2022).</li>
     <li>G. E. Uhlenbeck and L. S. Ornstein, "On the theory of the Brownian motion," <i>Phys. Rev.</i> 36, 823 (1930).</li>
     <li>J. R. Johansson, P. D. Nation and F. Nori, "QuTiP 2: A Python framework for the dynamics of open quantum systems," <i>Comput. Phys. Commun.</i> 184, 1234 (2013).</li>
+    <li>Google Quantum AI and Collaborators, "Quantum error correction below the surface code threshold," <i>Nature</i> 638, 920–926 (2025).</li>
+    <li>D. Bhardwaj, E. Takou, Y. Lin and K. R. Brown, "Adaptive estimation of drifting noise in quantum error correction," <i>PRX Quantum</i> 7 (2026).</li>
   </ol>
 </section>
 
 </main>
 
 <footer>
-  Decoding Drifting Noise · Daman Singh · San José State University. Parameter values are illustrative.
+  Decoding Drifting Noise · Daman Singh · San José State University. Hardware error rates follow Google's Willow processor [7]; other parameter values are illustrative.
 </footer>
 </body>
 </html>
