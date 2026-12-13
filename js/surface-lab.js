@@ -556,7 +556,7 @@
       h += `<rect x="${cx - rr}" y="${cy - rr}" width="${2 * rr}" height="${2 * rr}" rx="4" fill="${fired ? 'var(--coral)' : 'var(--surface)'}" stroke="${fired ? 'var(--coral-dark)' : col}" stroke-width="${fired ? 2.5 : 1.5}"/>`;
       h += T_(cx, cy + 4, a.name, { s: D === 3 ? 11 : 9, w: 600, c: fired ? 'var(--surface)' : col });
       if (o.ancText && xi >= 0) { const s = o.ancText(xi); if (s) h += T_(cx, cy + rr + 12, s, { s: 10, c: 'var(--text2)', w: 600 }); }
-      if (o.mflag && xi >= 0 && o.mflag.has(xi)) h += T_(cx, cy - rr - 5, 'bad readout', { s: D === 3 ? 10 : 8.5, c: 'var(--teal)', w: 700 });
+      if (o.mflag && xi >= 0 && o.mflag.has(xi)) h += T_(cx, cy - rr - 5, 'readout error', { s: D === 3 ? 10 : 8.5, c: 'var(--teal)', w: 700 });
     });
     // Data qubits.
     for (let q = 0; q < D * D; q++) {
@@ -603,8 +603,8 @@
       g += `<rect x="${X(a)}" y="26" width="${X(b) - X(a)}" height="26" fill="${fill}" stroke="var(--border-strong)" stroke-width="0.75"/>`;
       if (X(b) - X(a) > 7 * l.length) g += T_((X(a) + X(b)) / 2, 43, l, { s: 10.5, c: fill === 'var(--accent-bg)' ? 'var(--accent)' : 'var(--text2)' });
     });
-    if (S.res <= p.T) g += `<line x1="${X(S.res)}" y1="22" x2="${X(S.res)}" y2="56" stroke="var(--teal)" stroke-width="2"/>` + T_(X(S.res), 68, 'answer', { s: 10.5, c: 'var(--teal)' });
-    else g += T_(Wb - 10, 68, `answer ${S.res - p.T} ns into next cycle`, { a: 'end', s: 10.5, c: 'var(--teal)' });
+    if (S.res <= p.T) g += `<line x1="${X(S.res)}" y1="22" x2="${X(S.res)}" y2="56" stroke="var(--teal)" stroke-width="2"/>` + T_(X(S.res), 68, 'result at decoder', { s: 10.5, c: 'var(--teal)' });
+    else g += T_(Wb - 10, 68, `result at decoder ${S.res - p.T} ns into the next cycle`, { a: 'end', s: 10.5, c: 'var(--teal)' });
     g += `<line x1="${X(tc)}" y1="22" x2="${X(tc)}" y2="56" stroke="var(--text)" stroke-width="2"/>`;
     $('sl-sched').innerHTML = g;
     $('sl-scrub').max = p.N - 1; $('sl-scrub').value = ti;
@@ -616,7 +616,7 @@
     const c = rec.check, nx = L.X.length;
     const dec = r => { const out = []; for (let i = 0; i < nx; i++) if (c.flag[r][i]) out.push(`${L.X[i].name} ${rec.merr[r][i] ? '<span style="color:var(--teal)">✓</span>' : '<span style="color:var(--coral-dark)">✗</span>'}`); return out.join(' ') || dash; };
     const hk = r => c.hookFound.filter(h => h.r === r).map(h => { const H = p.hooks[h.j]; return `${H.z} after C${H.k} ${h.ok ? '<span style="color:var(--teal)">✓</span>' : '<span style="color:var(--coral-dark)">✗</span>'}`; }).join(' ') || dash;
-    let h = `<tr><td style="color:var(--teal)">Decoder: bad readout</td>${rec.merr.map((_, r) => `<td style="font-size:${fs}px">${dec(r)}</td>`).join('')}</tr>`;
+    let h = `<tr><td style="color:var(--teal)">Decoder: readout error</td>${rec.merr.map((_, r) => `<td style="font-size:${fs}px">${dec(r)}</td>`).join('')}</tr>`;
     if (rec.hookHits && rec.hookHits.length) h += `<tr><td>Hook faults <span class="note">(hidden)</span></td>${rec.merr.map((_, r) => `<td style="font-size:${fs}px">${hk(r)}</td>`).join('')}</tr>`;
     return h;
   }
@@ -624,7 +624,7 @@
     const nx = L.X.length;
     let rows = '';
     for (let i = 0; i < nx; i++) rows += `<tr><td>${L.X[i].name} <span class="note">(${L.X[i].qs.map(q => 'D' + (q + 1)).join(' ')})</span></td>${cur.d.map(dd => dd[i] ? '<td class="hit">●</td>' : '<td>·</td>').join('')}</tr>`;
-    if (p.st) rows += `<tr><td>Wrong readouts <span class="note">(hidden)</span></td>${cur.merr.map(me => `<td style="font-size:11px">${[...me].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '·'}</td>`).join('')}</tr>`;
+    if (p.st) rows += `<tr><td>Readout errors <span class="note">(hidden)</span></td>${cur.merr.map(me => `<td style="font-size:11px">${[...me].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '·'}</td>`).join('')}</tr>`;
     if (p.st && cur.check) rows += truthRows(cur, 11, '·');
     rows += `<tr><td style="color:var(--teal)"><b>MWPM fix (Z on)</b></td>${cur.dec.map(dr => `<td style="font-size:11px;color:var(--teal)">${dr.cq.map(q => 'D' + (q + 1)).join(' ') || '·'}</td>`).join('')}</tr>`;
     rows += `<tr><td><b>Logical qubit</b></td>${cur.logical.map(l => l ? '<td class="hit">✗</td>' : '<td style="color:var(--teal)">✓</td>').join('')}</tr>`;
@@ -647,7 +647,7 @@
     let max = 0; for (const q of p.active) for (let i = 0; i < p.N; i += 3) max = Math.max(max, Math.abs(cur.dw[q * p.N + i]));
     max = max || 1;
     const title = mode === 'data' ? 'Frequency error δω per data qubit (orange), sample times (blue), X detections per round (top)'
-      : 'Each stabilizer (X, Z) with its data qubits below it. Noise (orange) hits data qubits only; ● = stabilizer detection';
+      : 'Each stabilizer (X, Z) with its data qubits below it. Orange: drift on the data qubits; ● = detection event';
     let h = T_(10, 14, title, { a: 'start', s: 11.5, c: 'var(--text2)' });
     // Stabilizer header bands (drawn first so lanes sit on top).
     rows.forEach(r => {
@@ -664,9 +664,9 @@
         // Hidden: rounds where this check's readout was wrong.
         if (cur.merr) for (let k = 0; k < NR; k++) if (cur.merr[k][r.i]) {
           const x = X(Math.min(p.N - 1, k * p.T + p.s.meas));
-          h += T_(x - 4, r.y + 4, 'bad readout', { a: 'end', s: 9, w: 700, c: 'var(--purple)' });
+          h += T_(x - 4, r.y + 4, 'readout error', { a: 'end', s: 9, w: 700, c: 'var(--purple)' });
         }
-      } else h += T_((Lx + Rr) / 2, r.y + 4, 'Z stabilizer: never fires here (the noise is phase only, no bit flips)', { s: 10, c: 'var(--text2)' });
+      } else h += T_((Lx + Rr) / 2, r.y + 4, 'Z stabilizer: does not fire (phase errors only)', { s: 10, c: 'var(--text2)' });
     });
     for (let r = 0; r <= NR; r++) h += `<line x1="${X(r * p.T)}" y1="24" x2="${X(r * p.T)}" y2="${bottom}" stroke="var(--border)"/>`;
     for (let r = 0; r < NR; r++) {
@@ -692,7 +692,7 @@
         if (fl) h += T_(X(r * p.T + p.s.meas), y + (D === 3 ? 14 : 9), cur.gflips && cur.gflips[r][q] ? 'hw' : 'flip', { s: D === 3 ? 10 : 8.5, c: 'var(--coral-dark)', w: 700 });
       });
     }
-    h += `<line x1="${X(p.tn)}" y1="24" x2="${X(p.tn)}" y2="${bottom}" stroke="var(--coral)" stroke-dasharray="4 4"/>` + T_(X(p.tn), bottom + 14, 'noise starts', { s: 11, c: 'var(--coral-dark)' });
+    h += `<line x1="${X(p.tn)}" y1="24" x2="${X(p.tn)}" y2="${bottom}" stroke="var(--coral)" stroke-dasharray="4 4"/>` + T_(X(p.tn), bottom + 14, 'drift onset', { s: 11, c: 'var(--coral-dark)' });
     h += `<line x1="${X(t)}" y1="24" x2="${X(t)}" y2="${bottom}" stroke="var(--text)" stroke-width="1.5"/>`;
     [0, 0.25, 0.5, 0.75, 1].forEach(f => h += T_(X(f * p.N), bottom + 28, Math.round(f * p.N / 1000 * 10) / 10 + ' µs', { s: 10.5, c: 'var(--muted)' }));
     const svg = $('sl-time'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = h;
@@ -704,8 +704,8 @@
     const spread = p.prop && p.active.length > n ? `; spreads to ${p.active.length - n} more (${p.hop} ns, ${Math.round(p.keep * 100)}% per hop, ≤ ${p.maxh} hops)` : '';
     const idle = p.T2 > 0 ? `idle T2 = ${p.T2} µs over ${p.tIdle} ns (${pct(p.pI)})` : 'no idle dephasing';
     const hk = p.hooks.length ? `hook errors ${pct(p.pHook)} per Z-check step` : 'no hook errors';
-    const hw = p.st || p.anyD ? `<br><b>Hardware errors:</b> readout ${pct(p.pm)}, CNOT ${pct(p.p2)}, H ${pct(p.p1)}, ${idle}, ${hk} → per round: data Z error up to ${pct(Math.max(...p.qD))}, wrong check result up to ${pct(Math.max(...p.qM))}. ${p.st ? 'Space-time MWPM.' : 'MWPM per round.'}` : '<br><b>Hardware errors:</b> none (perfect gates, readout and idle).';
-    return `<b>Noise:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}${p.ancDrift ? ' and every ancilla' : ''}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.${hw}`;
+    const hw = p.st || p.anyD ? `<br><b>Hardware errors:</b> readout ${pct(p.pm)}, CNOT ${pct(p.p2)}, H ${pct(p.p1)}, ${idle}, ${hk} → per round: data Z error up to ${pct(Math.max(...p.qD))}, readout error up to ${pct(Math.max(...p.qM))}. ${p.st ? 'Space-time MWPM.' : 'MWPM per round.'}` : '<br><b>Hardware errors:</b> none (perfect gates, readout and idle).';
+    return `<b>Drift:</b> ${Math.round(p.fMHz * 1000)} kHz on ${who}${p.ancDrift ? ' and every ancilla' : ''}, ${p.tn}–${p.tn + p.dur} ns${p.noDecay ? ', no decay' : `, t<sub>d</sub> = ${p.td} ns`}${p.type === 'ou' ? `, OU (τc = ${p.tc} ns, ${p.corr === 'common' ? 'common-mode' : 'independent'})` : ', steady'}${spread}.${hw}`;
   }
   const pct = x => (100 * x).toFixed(x < 0.001 ? 3 : 2) + '%';
   function summary() {
@@ -717,7 +717,7 @@
     if (shown >= 0) {
       const dr = cur.dec[shown], nm = i => i === L.B ? 'boundary' : L.X[i].name;
       const lbl = m => p.st ? `${nm(m.a)}(R${m.ta + 1})–${m.b === L.B ? 'boundary' : nm(m.b) + `(R${m.tb + 1})`}` : `${nm(m.a)}–${nm(m.b)}`;
-      const tlText = dr.tl && dr.tl.length ? `${dr.pairs.length ? '; ' : ''}paired in time (taken as a bad readout): ${dr.tl.map(x => `${L.X[x.i].name} R${x.t1 + 1}–${x.t2 === shown + 1 ? 'final' : 'R' + (x.t2 + 1)}`).join(', ')}` : '';
+      const tlText = dr.tl && dr.tl.length ? `${dr.pairs.length ? '; ' : ''}matched in time (readout error): ${dr.tl.map(x => `${L.X[x.i].name} R${x.t1 + 1}–${x.t2 === shown + 1 ? 'final' : 'R' + (x.t2 + 1)}`).join(', ')}` : '';
       const what = dr.pairs.length || tlText ? dr.pairs.map(lbl).join(', ') + tlText + ` → ${dr.cq.length ? (p.st ? 'Z fix changes on ' : 'fix Z on ') + dr.cq.map(q => 'D' + (q + 1)).join(', ') : (p.st ? 'Z fix unchanged' : 'fix Z on (cancels)')}` : 'nothing to match';
       const lg = cur.logical[shown];
       parts.push(`<b>MWPM, round ${shown + 1}:</b> ${what}. <b>Logical qubit: ${lg ? '<span style="color:var(--coral-dark)">FLIPPED (logical error)</span>' : '<span style="color:var(--teal)">OK</span>'}</b>`);
@@ -827,22 +827,22 @@
         <div class="stat"><span>Shots with a detection</span><b>${(100 * det / SHOTS).toFixed(1)}%</b></div>
         <div class="stat"><span>Mean latency</span><b>${det ? Math.round(mean) + ' ns' : '—'}</b></div>
         <div class="stat"><span>Median latency</span><b>${det ? Math.round(med) + ' ns' : '—'}</b></div>
-        <div class="stat"><span>Detection events / shot</span><b>${(totalEv / SHOTS).toFixed(2)}</b></div>
-        <div class="stat"><span>Z errors / shot (hidden)</span><b>${(totalZ / SHOTS).toFixed(2)}</b>${S.gTot ? `<span>${(S.gTot / SHOTS).toFixed(2)} of them from hardware (gates, idle${S.hTot ? `, ${(S.hTot / SHOTS).toFixed(3)} hooks` : ''})</span>` : ''}</div>
-        ${S.mTot !== undefined && S.hw && S.hw.decoder === 'space-time' ? `<div class="stat"><span>Wrong readouts / shot (hidden)</span><b>${(S.mTot / SHOTS).toFixed(2)}</b></div>` : ''}</div>
+        <div class="stat"><span>Detection events per shot</span><b>${(totalEv / SHOTS).toFixed(2)}</b></div>
+        <div class="stat"><span>Z errors per shot (hidden)</span><b>${(totalZ / SHOTS).toFixed(2)}</b>${S.gTot ? `<span>${(S.gTot / SHOTS).toFixed(2)} from hardware (gates and idle${S.hTot ? `; ${(S.hTot / SHOTS).toFixed(3)} from hooks` : ''})</span>` : ''}</div>
+        ${S.mTot !== undefined && S.hw && S.hw.decoder === 'space-time' ? `<div class="stat"><span>Readout errors per shot (hidden)</span><b>${(S.mTot / SHOTS).toFixed(2)}</b></div>` : ''}</div>
         <div class="stats">
         <div class="stat" style="background:var(--teal-bg)"><span>Shots with ≥ 1 Z error (physical)</span><b>${(100 * zShots / SHOTS).toFixed(1)}%</b></div>
         <div class="stat" style="background:var(--teal-bg)"><span>Logical error rate after MWPM (8 rounds)</span><b style="color:${fails ? 'var(--coral-dark)' : 'var(--teal)'}">${(100 * fails / SHOTS).toFixed(2)}%</b></div>
-        <div class="stat" style="background:var(--teal-bg)"><span>Errors fixed by MWPM</span><b>${zShots ? (100 * (zShots - fails) / zShots).toFixed(1) + '%' : '—'}</b><span>of shots that had a Z error</span></div></div>
+        <div class="stat" style="background:var(--teal-bg)"><span>Shots corrected by MWPM</span><b>${zShots ? (100 * (zShots - fails) / zShots).toFixed(1) + '%' : '—'}</b><span>of shots with a Z error</span></div></div>
         ${checkBox(S)}
         <div class="two"><div class="heat"><svg viewBox="0 0 ${heat.W} ${heat.H}">${heat.h}</svg></div>
-        <div class="tw"><table class="simple"><tr><th>X check</th><th>Data qubits</th><th>P(fires ≥ 1)</th><th>Events / shot</th></tr>
+        <div class="tw"><table class="simple"><tr><th>X check</th><th>Data qubits</th><th>P(fires ≥ 1)</th><th>Events per shot</th></tr>
           ${L.X.map((a, i) => `<tr><td>${a.name}</td><td>${a.qs.map(q => 'D' + (q + 1)).join(' ')}</td><td>${(100 * ancAny[i] / SHOTS).toFixed(1)}%</td><td>${(ancEv[i] / SHOTS).toFixed(3)}</td></tr>`).join('')}</table></div></div>
         <div class="tw"><table class="simple"><tr><th>Round</th>${byRound.map((_, r) => `<th>R${r + 1}</th>`).join('')}</tr>
           <tr><td>Shots with a detection</td>${byRound.map(k => `<td>${(100 * k / SHOTS).toFixed(1)}%</td>`).join('')}</tr>
           <tr><td>Mean events</td>${evRound.map(k => `<td>${(k / SHOTS).toFixed(2)}</td>`).join('')}</tr>
           <tr><td>Logical qubit flipped (after MWPM)</td>${logR.map(k => `<td>${(100 * k / SHOTS).toFixed(2)}%</td>`).join('')}</tr></table></div>
-        <p class="note">${SHOTS.toLocaleString()} shots × ${NR} rounds × ${nx} X checks = ${(SHOTS * NR * nx).toLocaleString()} syndrome bits. Latency: noise onset to arrival of the first detection result from any X check. Logical error rate: ${fails.toLocaleString()} failures, standard error ±${(100 * Math.sqrt(Math.max(fails, 1) * (1 - fails / SHOTS)) / SHOTS).toFixed(fails / SHOTS < 0.01 ? 3 : 2)}% (binomial${fails < 100 ? '; fewer than 100 failures, so run more shots for a precise rate' : ''}). ${S.hw ? (S.hw.decoder === 'space-time' ? `Hardware errors: readout ${pct(S.hw.pm)}, CNOT ${pct(S.hw.p2)}, H ${pct(S.hw.p1)}${S.hw.T2_us ? `, idle T2 = ${S.hw.T2_us} µs (${pct(S.hw.pIdle)} per round)` : ', no idle dephasing'}${S.hw.hook ? ', hook errors on' : ', hook errors off'}; space-time MWPM.` : (S.hw.T2_us ? `Idle dephasing only (T2 = ${S.hw.T2_us} µs, ${pct(S.hw.pIdle)} per round); MWPM per round.` : 'No hardware errors; MWPM per round.')) : ''}</p>`;
+        <p class="note">${SHOTS.toLocaleString()} shots × ${NR} rounds × ${nx} X checks = ${(SHOTS * NR * nx).toLocaleString()} syndrome bits. Latency: time from drift onset to the arrival of the first detection result from any X check. Logical error rate: ${fails.toLocaleString()} failures, standard error ±${(100 * Math.sqrt(Math.max(fails, 1) * (1 - fails / SHOTS)) / SHOTS).toFixed(fails / SHOTS < 0.01 ? 3 : 2)}% (binomial${fails < 100 ? '; fewer than 100 failures, so more shots are needed for a precise rate' : ''}). ${S.hw ? (S.hw.decoder === 'space-time' ? `Hardware errors: readout ${pct(S.hw.pm)}, CNOT ${pct(S.hw.p2)}, H ${pct(S.hw.p1)}${S.hw.T2_us ? `, idle T2 = ${S.hw.T2_us} µs (${pct(S.hw.pIdle)} per round)` : ', no idle dephasing'}${S.hw.hook ? ', hook errors on' : ', hook errors off'}; space-time MWPM.` : (S.hw.T2_us ? `Idle dephasing only (T2 = ${S.hw.T2_us} µs, ${pct(S.hw.pIdle)} per round); MWPM per round.` : 'No hardware errors; MWPM per round.')) : ''}</p>`;
     }
   }
 
@@ -853,17 +853,17 @@
     const rate = (f, n) => n ? `${(100 * f / n).toFixed(2)}%` : '—';
     if (!mAll && !c.hN && !c.mFA) return '';
     return `<div class="caption" style="margin:10px 0">
-      <b>Did the decoder spot the hidden errors?</b> <span class="note">(checked against what really happened, after the final decode)</span>
-      <div class="tw"><table class="simple" style="margin-top:6px"><tr><th>Hidden error</th><th>Happened</th><th>Decoder read it right</th><th>Missed</th><th>Notes</th></tr>
-      <tr><td>Wrong readout</td><td>${mAll.toLocaleString()} <span class="note">(${(mAll / N).toFixed(2)} / shot)</span></td>
-        <td><b>${pc(c.mTP, mAll)}</b> <span class="note">paired in time on the right check and round</span></td>
-        <td>${pc(c.mMiss, mAll)} <span class="note">blamed on data qubits</span></td>
-        <td>${c.mFA.toLocaleString()} false alarms (${(1000 * c.mFA / N).toFixed(1)} per 1,000 shots)${c.mOther ? `, ${c.mOther.toLocaleString()} pairs over several rounds` : ''}</td></tr>
+      <b>Decoder diagnostics</b> <span class="note">(compared with the recorded errors after the final decoding)</span>
+      <div class="tw"><table class="simple" style="margin-top:6px"><tr><th>Error type</th><th>Occurred</th><th>Identified</th><th>Missed</th><th>Notes</th></tr>
+      <tr><td>Readout error</td><td>${mAll.toLocaleString()} <span class="note">(${(mAll / N).toFixed(2)} / shot)</span></td>
+        <td><b>${pc(c.mTP, mAll)}</b> <span class="note">matched in time at the correct stabilizer and round</span></td>
+        <td>${pc(c.mMiss, mAll)} <span class="note">attributed to data qubits</span></td>
+        <td>${c.mFA.toLocaleString()} false alarms (${(1000 * c.mFA / N).toFixed(1)} per 1,000 shots)${c.mOther ? `, ${c.mOther.toLocaleString()} time-like matches spanning several rounds` : ''}</td></tr>
       <tr><td>Hook fault</td><td>${c.hN.toLocaleString()} <span class="note">(${(c.hN / N).toFixed(3)} / shot)</span></td>
-        <td><b>${pc(c.hTP, c.hN)}</b> <span class="note">its detections paired together</span></td>
-        <td>${pc(c.hN - c.hTP, c.hN)} <span class="note">split into separate errors</span></td>
+        <td><b>${pc(c.hTP, c.hN)}</b> <span class="note">its detection events matched together</span></td>
+        <td>${pc(c.hN - c.hTP, c.hN)} <span class="note">matched as separate errors</span></td>
         <td>${S.hw && S.hw.hook ? '' : 'hook errors are off'}</td></tr></table></div>
-      <div class="note" style="margin-top:4px">Logical error rate in shots where the decoder misread at least one of these: <b>${rate(c.failMiss, c.shotsMiss)}</b> (${c.shotsMiss.toLocaleString()} shots); where it read them all right: <b>${rate(c.failClean, c.shotsClean)}</b> (${c.shotsClean.toLocaleString()} shots). A misread is not always a logical error: the decoder can choose a different but equivalent correction.</div></div>`;
+      <div class="note" style="margin-top:4px">Logical error rate in shots with at least one missed fault: <b>${rate(c.failMiss, c.shotsMiss)}</b> (${c.shotsMiss.toLocaleString()} shots); with none missed: <b>${rate(c.failClean, c.shotsClean)}</b> (${c.shotsClean.toLocaleString()} shots). A missed fault does not always cause a logical error, since a different correction can be equivalent.</div></div>`;
   }
   const resTime = r => r * hist.T + hist.res;
   const sign = b => b ? '−1' : '+1';
@@ -874,7 +874,7 @@
     const cols = rec.s.map((_, r) => r);
     let rows = L.X.map((a, i) => `<tr><td>${a.name}</td>${cols.map(r => `<td class="${rec.d[r][i] ? 'hit' : ''}">${sign(rec.s[r][i])}</td>`).join('')}</tr>`).join('');
     rows += `<tr><td>Z errors (hidden)</td>${cols.map(r => `<td style="font-size:12px">${rec.flips[r] ? [...rec.flips[r]].map((v, q) => v ? 'D' + (q + 1) : null).filter(Boolean).join(' ') || '—' : '—'}</td>`).join('')}</tr>`;
-    if (rec.merr && rec.merr.some(me => me.some(v => v))) rows += `<tr><td>Wrong readouts (hidden)</td>${cols.map(r => `<td style="font-size:12px">${[...rec.merr[r]].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '—'}</td>`).join('')}</tr>`;
+    if (rec.merr && rec.merr.some(me => me.some(v => v))) rows += `<tr><td>Readout errors (hidden)</td>${cols.map(r => `<td style="font-size:12px">${[...rec.merr[r]].map((v, i) => v ? L.X[i].name : null).filter(Boolean).join(' ') || '—'}</td>`).join('')}</tr>`;
     if (rec.check) rows += truthRows(rec, 12, '—');
     rows += `<tr><td style="color:var(--teal)">MWPM fix (Z on)</td>${cols.map(r => `<td style="font-size:12px;color:var(--teal)">${rec.dec[r].cq.map(q => 'D' + (q + 1)).join(' ') || '—'}</td>`).join('')}</tr>`;
     rows += `<tr><td>Logical qubit</td>${cols.map(r => rec.logical[r] ? '<td class="hit">✗ flipped</td>' : '<td style="color:var(--teal)">✓</td>').join('')}</tr>`;
@@ -993,7 +993,7 @@
       ${ou && th.dl ? `<div class="eq">OU theory for that round: Var[Δθ] = (A · env)² · 2τ<sub>c</sub>² (Δ/τ<sub>c</sub> − 1 + e<sup>−Δ/τ<sub>c</sub></sup>) with Δ = ${th.dl} ns, env ≈ ${fx(th.eMid, 4)}<br>= (${fx(A * th.eMid)})² × 2 × ${tc}² × (${fx(th.dl / tc)} − 1 + ${fx(Math.exp(-th.dl / tc))}) = <b>${fx(th.s2, 4)} rad²</b> &nbsp;⇒&nbsp; RMS Δθ = <b>${dg(th.rms)}</b>, &nbsp;E[P] = (1 − e<sup>−Var/2</sup>)/2 = <b>${(100 * th.ep).toFixed(2)}%</b></div>` : ''}
       ${!ou && th.exact !== undefined ? `<div class="eq">Steady noise, exact: Δθ = A · Σ env(t) = <b>${dg(th.exact)}</b>, the same in every shot</div>` : ''}
       <div class="tw"><table class="simple calc"><tr><th>Round</th><th>Interval (ns)</th><th>Δθ (rad)</th><th>Δθ</th><th>P = sin²(Δθ/2)</th><th>Z error this shot?</th>${ou ? '<th>Theory: RMS Δθ</th><th>Theory: E[P]</th>' : '<th>Exact Δθ</th>'}</tr>${rr}</table></div>
-      <p class="note">${ou ? 'This shot is one random realisation; the theory columns are the average over many shots for the same inputs (press Run in the Lab tab to compare).' : ''} The phase after the sample counts toward the next round, and θ is reset at readout.</p></div>`;
+      <p class="note">${ou ? 'This shot is one random realization; the theory columns are the average over many shots for the same inputs (press Run in the Lab tab to compare).' : ''} The phase after the sample counts toward the next round, and θ is reset at readout.</p></div>`;
 
     // 6. What the stabilizers see and what MWPM does, for the worked round.
     const fl = cur.flips[ex], chk = L.xOf[q].map(i => {
@@ -1045,7 +1045,7 @@
   // ---------------- qubit picker ----------------
   function drawPicker() {
     const n = sel.filter(Boolean).length;
-    $('sl-pickinfo').textContent = `${n} of ${D * D} data qubits chosen.`;
+    $('sl-pickinfo').textContent = `${n} of ${D * D} data qubits selected.`;
     const el = $('sl-pick'); el.style.gridTemplateColumns = `repeat(${D}, 1fr)`;
     el.innerHTML = sel.map((v, q) => `<button class="${v ? 'on' : ''}" data-q="${q}" aria-pressed="${v}">D${q + 1}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.onclick = () => toggle(+b.dataset.q));

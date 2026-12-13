@@ -37,14 +37,14 @@
     ctx.strokeStyle = C('--coral'); ctx.lineWidth = o.small ? 2.5 : 3.5; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
     ctx.fillStyle = C('--coral'); ctx.beginPath(); ctx.arc(x, y, o.small ? 3.5 : 5.5, 0, 2 * Math.PI); ctx.fill();
     if (o.labels !== false) {
-      text(ctx, 'fine', cx + R + 6, cy, { s: o.small ? 9.5 : 12, c: C('--teal'), w: 600 });
-      text(ctx, 'flipped', cx - R - 6, cy, { a: 'right', s: o.small ? 9.5 : 12, c: C('--coral-dark'), w: 600 });
+      text(ctx, 'no error', cx + R + 6, cy, { s: o.small ? 9.5 : 12, c: C('--teal'), w: 600 });
+      text(ctx, 'Z error', cx - R - 6, cy, { a: 'right', s: o.small ? 9.5 : 12, c: C('--coral-dark'), w: 600 });
     }
   }
   const sampleT = r => r * st.p.T + st.p.sTc[st.q];
   const roundStart = r => r ? sampleT(r - 1) : 0;
   const noisy = () => isFinite(st.p.hq[st.q]);
-  const noNoiseMsg = (ctx, x, y) => text(ctx, `D${st.q + 1} gets no noise with the current settings. Pick a noisy qubit at the top.`, x, y, { a: 'center', s: 13, c: C('--coral-dark'), w: 600 });
+  const noNoiseMsg = (ctx, x, y) => text(ctx, `D${st.q + 1} has no drift with the current settings. Select a drifting qubit above.`, x, y, { a: 'center', s: 13, c: C('--coral-dark'), w: 600 });
 
   // ---------------- state ----------------
   function refresh() {
@@ -92,7 +92,7 @@
       // twist at the check
       const d = cur.phases[r][q], P = SIM.pFlip(d), fl = cur.flips[r][q], R = Math.min(32, colW / 2 - 30);
       dial(ctx, cx, y0 + 140, R, d, { small: true, labels: colW > 120, ring: fl ? C('--coral') : null, ringW: fl ? 2.5 : 1.5 });
-      text(ctx, `twisted ${twistWords(d)}`, cx, y0 + 186, { a: 'center', s: 11.5, w: 600 });
+      text(ctx, `phase ${twistWords(d)}`, cx, y0 + 186, { a: 'center', s: 11.5, w: 600 });
       // chance
       const bx0 = x0 + 14, bw = colW - 28, by = y0 + 202;
       ctx.fillStyle = C('--teal-bg'); ctx.fillRect(bx0, by, bw, 10);
@@ -101,7 +101,7 @@
       text(ctx, `${P < 0.001 && P > 0 ? '< 0.1' : (100 * P).toFixed(P < 0.1 ? 1 : 0)}% chance of error`, cx, y0 + 226, { a: 'center', s: 10.5, c: C('--text2') });
       // outcome
       text(ctx, fl ? 'ERROR' : 'fine ✓', cx, y0 + 248, { a: 'center', s: 14, w: 800, c: fl ? C('--coral-dark') : C('--teal') });
-      if (fl) text(ctx, `${L.xOf[q].map(i => L.X[i].name).join(' + ')} light up`, cx, y0 + 266, { a: 'center', s: 10.5, c: C('--coral-dark') });
+      if (fl) text(ctx, `${L.xOf[q].map(i => L.X[i].name).join(' + ')} fire`, cx, y0 + 266, { a: 'center', s: 10.5, c: C('--coral-dark') });
     }
   }
 
@@ -145,7 +145,7 @@
       ctx.stroke();
       text(ctx, l.label, 10, y - 18, { s: 13, w: 700, c: i === 1 ? C('--accent') : C('--text') });
       text(ctx, `memory τc = ${fmtT(l.tc)}`, 10, y, { s: 11.5, c: C('--text2') });
-      text(ctx, `still remembers ${(100 * Math.exp(-1000 / l.tc)).toFixed(0)}% after 1 µs`, 10, y + 17, { s: 11, c: C('--text2') });
+      text(ctx, `correlation after 1 µs: ${(100 * Math.exp(-1000 / l.tc)).toFixed(0)}%`, 10, y + 17, { s: 11, c: C('--text2') });
     });
     text(ctx, '← 4 µs of noise, newest on the right →', (L0 + R0) / 2, 14, { a: 'center', s: 11, c: C('--muted') });
   }
@@ -156,12 +156,12 @@
     const R = Math.min(90, h / 2 - 30), cx = R + 80, cy = h / 2;
     dial(ctx, cx, cy, R, fPhase);
     const turn = 1000 / fk, x0 = cx + R + 90;
-    text(ctx, `strength: ${fk} kHz`, x0, 46, { s: 18, w: 700, c: C('--teal') });
-    text(ctx, `one full turn every ${turn.toFixed(1)} µs`, x0, 82, { s: 14, w: 600 });
-    text(ctx, `a quarter turn (a 50/50 chance of error) after ${(turn / 4).toFixed(2)} µs`, x0, 110, { s: 13 });
-    text(ctx, `a half turn (certain error) after ${(turn / 2).toFixed(2)} µs`, x0, 134, { s: 13 });
-    text(ctx, `time: ${(fClock / 1000).toFixed(2)} µs    twist: ${twistWords(fPhase)}`, x0, 172, { s: 13, c: C('--text2') });
-    text(ctx, '(slowed down: 1 µs of qubit time per second)', x0, 198, { s: 11, c: C('--muted') });
+    text(ctx, `amplitude f = ${fk} kHz`, x0, 46, { s: 18, w: 700, c: C('--teal') });
+    text(ctx, `one full rotation every ${turn.toFixed(1)} µs`, x0, 82, { s: 14, w: 600 });
+    text(ctx, `θ = π/2 (error probability 50%) after ${(turn / 4).toFixed(2)} µs`, x0, 110, { s: 13 });
+    text(ctx, `θ = π (error probability 100%) after ${(turn / 2).toFixed(2)} µs`, x0, 134, { s: 13 });
+    text(ctx, `time: ${(fClock / 1000).toFixed(2)} µs    phase: ${twistWords(fPhase)}`, x0, 172, { s: 13, c: C('--text2') });
+    text(ctx, '(slowed down: 1 µs of qubit time per second of animation)', x0, 198, { s: 11, c: C('--muted') });
   }
 
   // ---------------- 3. envelope ----------------
@@ -184,12 +184,12 @@
     const mark = (t, label) => { ctx.strokeStyle = '#b8860b'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(t), Y(1.1)); ctx.lineTo(X(t), y0); ctx.stroke(); ctx.setLineDash([]); text(ctx, label, X(t) + 4, Y(1.1) + 6, { s: 11.5, w: 600, c: '#b8860b' }); };
     mark(t0, h0 ? `noise arrives (${h0} hop${h0 > 1 ? 's' : ''} away)` : 'noise switches on');
     if (t1 < N) mark(t1, 'switches off');
-    if (!p.noDecay && t0 + p.td < t1) { const v = SLAB.env(p, q, t0 + p.td); ctx.fillStyle = '#b8860b'; ctx.beginPath(); ctx.arc(X(t0 + p.td), Y(v), 5, 0, 7); ctx.fill(); text(ctx, 'faded to about a third', X(t0 + p.td) + 8, Y(v) - 12, { s: 11, w: 600, c: '#b8860b' }); }
-    if (h0) text(ctx, `weaker here: ${(100 * Math.pow(p.keep, h0)).toFixed(0)}% of the original strength`, R0, Y(1.1) + 6, { a: 'right', s: 11, c: '#b8860b' });
+    if (!p.noDecay && t0 + p.td < t1) { const v = SLAB.env(p, q, t0 + p.td); ctx.fillStyle = '#b8860b'; ctx.beginPath(); ctx.arc(X(t0 + p.td), Y(v), 5, 0, 7); ctx.fill(); text(ctx, 'decayed to 1/e at t_d', X(t0 + p.td) + 8, Y(v) - 12, { s: 11, w: 600, c: '#b8860b' }); }
+    if (h0) text(ctx, `amplitude here: ${(100 * Math.pow(p.keep, h0)).toFixed(0)}% of the source`, R0, Y(1.1) + 6, { a: 'right', s: 11, c: '#b8860b' });
     const tc = Math.floor(tEnv) % N, v = SLAB.env(p, q, tc);
     ctx.fillStyle = C('--text'); ctx.beginPath(); ctx.arc(X(tc), Y(v), 5, 0, 7); ctx.fill();
-    text(ctx, `strength now: ${(100 * v).toFixed(0)}%`, R0, 14, { a: 'right', s: 12, w: 600 });
-    text(ctx, 'allowed strength', L0, 14, { s: 12, w: 700, c: '#b8860b' }); text(ctx, 'faint: actual noise this shot', L0 + 118, 14, { s: 11, c: C('--text2') });
+    text(ctx, `envelope now: ${(100 * v).toFixed(0)}%`, R0, 14, { a: 'right', s: 12, w: 600 });
+    text(ctx, 'envelope env(t)', L0, 14, { s: 12, w: 700, c: '#b8860b' }); text(ctx, 'faint: drift in this shot', L0 + 118, 14, { s: 11, c: C('--text2') });
   }
 
   // ---------------- 4. twist builds up ----------------
@@ -205,7 +205,7 @@
       if (before < s && tI >= s) {
         tI = s; pauseUntil = now + 1800; probRound = r; dart = 0;
         const d = pref[s] - pref[roundStart(r)];
-        banner = `Check ${r + 1}! The stabilizer sees a twist of ${twistWords(d)}. Twist resets to zero.`;
+        banner = `Check ${r + 1}: the stabilizer receives a phase of ${twistWords(d)}; the phase resets to zero.`;
         break;
       }
     }
@@ -227,15 +227,15 @@
     ctx.strokeStyle = C('--coral'); ctx.lineWidth = 1.8; ctx.beginPath();
     for (let px = L0; px <= R0; px++) { const tt = Math.floor(winA + (px - L0) / (R0 - L0) * (winB - winA)), v = cur.dw[q * N + Math.min(N - 1, tt)]; px === L0 ? ctx.moveTo(px, Y(v)) : ctx.lineTo(px, Y(v)); }
     ctx.stroke();
-    text(ctx, 'pushes forward', L0 + 4, y0 - sc + 6, { s: 10.5, c: C('--coral-dark') }); text(ctx, 'pushes back', L0 + 4, y0 + sc - 6, { s: 10.5, c: C('--accent') });
+    text(ctx, 'δω > 0', L0 + 4, y0 - sc + 6, { s: 10.5, c: C('--coral-dark') }); text(ctx, 'δω < 0', L0 + 4, y0 + sc - 6, { s: 10.5, c: C('--accent') });
     for (let k = 0; k < NR; k++) { const s = sampleT(k); if (s < winA || s > winB) continue; ctx.strokeStyle = C('--accent'); ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(X(s), 30); ctx.lineTo(X(s), 280); ctx.stroke(); ctx.setLineDash([]); text(ctx, `check ${k + 1}`, X(s) + 4, 38, { s: 12, w: 700, c: C('--accent') }); }
     ctx.strokeStyle = C('--text'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(t), 30); ctx.lineTo(X(t), 280); ctx.stroke();
     text(ctx, `now: ${(t / 1000).toFixed(2)} µs`, X(t), 292, { a: 'center', s: 11, w: 600 });
-    text(ctx, `noise on D${q + 1}`, L0, 12, { s: 12, w: 700, c: C('--coral') });
+    text(ctx, `frequency shift δω(t) on D${q + 1}`, L0, 12, { s: 12, w: 700, c: C('--coral') });
     const d = pref[t] - pref[sPrev], R = Math.min(90, (w - R0) / 2 - 40), cx = (R0 + w) / 2 + 6, cy = 140;
     if (R > 30) {
       dial(ctx, cx, cy, R, d);
-      text(ctx, `twist so far: ${twistWords(d)}`, cx, cy + R + 30, { a: 'center', s: 14, w: 700, c: C('--accent') });
+      text(ctx, `phase so far: ${twistWords(d)}`, cx, cy + R + 30, { a: 'center', s: 14, w: 700, c: C('--accent') });
     }
     if (banner) {
       ctx.font = `700 14px ${FONT()}`; const bw = ctx.measureText(banner).width + 24;
@@ -252,7 +252,7 @@
     const r = probRound, d = cur.phases[r][q], P = SIM.pFlip(d), fl = cur.flips[r][q], dw = wrap(d);
     const L0 = 50, R0 = Math.max(L0 + 160, w * 0.45), yB = 214, yT = 44, X = th => L0 + (th + Math.PI) / (2 * Math.PI) * (R0 - L0), Y = v => yB - v * (yB - yT);
     ctx.strokeStyle = C('--border-strong'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L0, yB); ctx.lineTo(R0, yB); ctx.stroke();
-    [[-Math.PI, 'half turn back'], [-Math.PI / 2, 'quarter'], [0, 'no twist'], [Math.PI / 2, 'quarter'], [Math.PI, 'half turn']].forEach(([a, l]) => text(ctx, l, X(a), yB + 14, { a: 'center', s: 10, c: C('--muted') }));
+    [[-Math.PI, '−π'], [-Math.PI / 2, '−π/2'], [0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π']].forEach(([a, l]) => text(ctx, l, X(a), yB + 14, { a: 'center', s: 10, c: C('--muted') }));
     [[0, 'never'], [0.5, '50/50'], [1, 'always']].forEach(([v, l]) => text(ctx, l, L0 - 6, Y(v), { a: 'right', s: 10, c: C('--muted') }));
     ctx.fillStyle = 'rgba(190,24,93,0.08)'; ctx.beginPath(); ctx.moveTo(X(-Math.PI), yB);
     for (let k = 0; k <= 200; k++) { const th = -Math.PI + k / 200 * 2 * Math.PI; ctx.lineTo(X(th), Y(SIM.pFlip(th))); }
@@ -262,25 +262,25 @@
     ctx.stroke();
     ctx.setLineDash([4, 3]); ctx.strokeStyle = C('--accent'); ctx.beginPath(); ctx.moveTo(X(dw), yB); ctx.lineTo(X(dw), Y(P)); ctx.lineTo(L0, Y(P)); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#be185d'; ctx.beginPath(); ctx.arc(X(dw), Y(P), 6, 0, 7); ctx.fill();
-    text(ctx, 'chance of error vs twist', L0, 18, { s: 13, w: 700, c: '#be185d' });
-    text(ctx, `twist ${twistWords(d)} → ${(100 * P).toFixed(P < 0.1 ? 1 : 0)}% chance`, X(dw) + (dw > 0 ? -10 : 10), Y(P) - 16, { a: dw > 0 ? 'right' : 'left', s: 12, w: 700 });
+    text(ctx, 'error probability sin²(θ/2)', L0, 18, { s: 13, w: 700, c: '#be185d' });
+    text(ctx, `θ = ${twistWords(d)} → P = ${(100 * P).toFixed(P < 0.1 ? 1 : 0)}%`, X(dw) + (dw > 0 ? -10 : 10), Y(P) - 16, { a: dw > 0 ? 'right' : 'left', s: 12, w: 700 });
     // the dice roll
     const bx0 = R0 + 50, bx1 = w - 24, by = 120, bh = 36, bw = bx1 - bx0;
     if (bw > 140) {
-      text(ctx, `Round ${r + 1} of D${q + 1}: roll the dice`, bx0, 22, { s: 13, w: 700 });
+      text(ctx, `Round ${r + 1}, D${q + 1}: random draw`, bx0, 22, { s: 13, w: 700 });
       ctx.fillStyle = C('--coral'); ctx.fillRect(bx0, by, Math.max(P > 0 ? 3 : 0, bw * P), bh);
       ctx.fillStyle = C('--teal-bg'); ctx.fillRect(bx0 + Math.max(P > 0 ? 3 : 0, bw * P), by, bw - Math.max(P > 0 ? 3 : 0, bw * P), bh);
       ctx.strokeStyle = C('--border-strong'); ctx.strokeRect(bx0, by, bw, bh);
       text(ctx, 'error', bx0 + 4, by + bh + 13, { s: 11, w: 700, c: C('--coral-dark') });
-      text(ctx, 'fine', bx1, by + bh + 13, { a: 'right', s: 11, w: 700, c: C('--teal') });
+      text(ctx, 'no error', bx1, by + bh + 13, { a: 'right', s: 11, w: 700, c: C('--teal') });
       const u = uFor(r, P, fl), ux = bx0 + u * bw, k = Math.min(1, dart), dy = 50 + k * (by - 4 - 50);
       ctx.fillStyle = C('--text'); ctx.beginPath(); ctx.moveTo(ux, dy + 4); ctx.lineTo(ux - 8, dy - 12); ctx.lineTo(ux + 8, dy - 12); ctx.closePath(); ctx.fill();
       if (k >= 1) {
         const xs = L.xOf[q].map(i => L.X[i].name).join(' and ');
-        text(ctx, fl ? `Error! D${q + 1} is flipped` : `Fine: the check wipes the twist away`, bx0, by + bh + 42, { s: 15, w: 800, c: fl ? C('--coral-dark') : C('--teal') });
-        text(ctx, fl ? `${xs} light up, the decoder will fix it` : `D${q + 1} starts the next round untwisted`, bx0, by + bh + 64, { s: 12.5, c: C('--text2') });
+        text(ctx, fl ? `Z error on D${q + 1}` : `No error; the phase is reset`, bx0, by + bh + 42, { s: 15, w: 800, c: fl ? C('--coral-dark') : C('--teal') });
+        text(ctx, fl ? `${xs} fire; the decoder corrects it` : `D${q + 1} starts the next round with zero phase`, bx0, by + bh + 64, { s: 12.5, c: C('--text2') });
       }
-      text(ctx, '(the arrow lands where this shot\'s dice roll actually fell)', bx0, 258, { s: 10, c: C('--muted') });
+      text(ctx, '(the arrow marks the random number drawn in this shot)', bx0, 258, { s: 10, c: C('--muted') });
     }
     dart += dt * 0.9;
   }
